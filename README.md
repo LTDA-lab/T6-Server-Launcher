@@ -12,6 +12,8 @@ The application displays server information, including player counts, maps, game
 
 Download the latest version from the [Releases](https://github.com/LTDA-lab/T6-Server-Launcher/releases/latest) page.
 
+* **SmartScreen Note:** Click *More info → Run anyway* if Windows flags the unsigned executable.
+
 ## Source Code
 
 The application source code is available in this repository.
