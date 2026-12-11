@@ -28,6 +28,7 @@ else:
 
 RUTA_CACHE = os.path.join(CARPETA_BASE, "servers_cache.json")
 RUTA_FAVORITOS = os.path.join(CARPETA_BASE, "servers_favorites.json")
+RUTA_CONFIG = os.path.join(CARPETA_BASE, "launcher_config.json")
 PRIMERA_EJECUCION = not os.path.exists(RUTA_CACHE)
 aviso_primera_ejecucion = None
 
@@ -70,7 +71,6 @@ MAPAS = {
     "zm_buried": "Buried",
     "zm_tomb": "Origins"
 }
-
 MODOS = {
     "tdm": "Team Deathmatch",
     "dm": "Free-For-All",
@@ -166,8 +166,6 @@ def configurar_estilo_pestanas(style, nombre, color_fondo):
             })
         ]
     )
-
-
 def cargar_favoritos():
     try:
         if os.path.exists(RUTA_FAVORITOS):
@@ -194,9 +192,52 @@ def guardar_favoritos():
             pass
 
 
+def cargar_config():
+    config_por_defecto = {
+        "solo_favoritos": False,
+        "ocultar_vacios": True
+    }
+    try:
+        if os.path.exists(RUTA_CONFIG):
+            with open(RUTA_CONFIG, "r", encoding="utf-8") as archivo:
+                datos = json.load(archivo)
+            if isinstance(datos, dict):
+                config_por_defecto["solo_favoritos"] = bool(
+                    datos.get("solo_favoritos", False)
+                )
+                config_por_defecto["ocultar_vacios"] = bool(
+                    datos.get("ocultar_vacios", True)
+                )
+    except Exception:
+        pass
+    return config_por_defecto
+
+
+def guardar_config():
+    temporal = RUTA_CONFIG + ".tmp"
+    datos = {
+        "solo_favoritos": bool(solo_favoritos),
+        "ocultar_vacios": (
+            bool(ocultar_vacios_var.get())
+            if ocultar_vacios_var is not None
+            else True
+        )
+    }
+    try:
+        with open(temporal, "w", encoding="utf-8") as archivo:
+            json.dump(datos, archivo, ensure_ascii=False)
+        os.replace(temporal, RUTA_CONFIG)
+    except Exception:
+        try:
+            if os.path.exists(temporal):
+                os.remove(temporal)
+        except Exception:
+            pass
+
+
 favoritos = cargar_favoritos()
-
-
+config_inicial = cargar_config()
+solo_favoritos = config_inicial["solo_favoritos"]
 def cargar_cache_disco():
     try:
         if os.path.exists(RUTA_CACHE):
@@ -263,8 +304,6 @@ def enviar_texto_a_consola_externa(hwnd, texto):
     user32.PostMessageW(hwnd, WM_KEYDOWN, 0x0D, 0x001C0001)
     time.sleep(0.02)
     user32.PostMessageW(hwnd, WM_KEYUP, 0x0D, 0xC01C0001)
-
-
 def buscar_ventanas_plutonium():
     user32 = ctypes.windll.user32
     hwnd_juego = None
@@ -370,8 +409,6 @@ def conectar_servidor(datos_srv, boton):
             pass
 
     boton._temporizador_reset = root.after(2500, restaurar_boton)
-
-
 def descargar_json_curl_paralelo(url, timeout_seg=5):
     url_limpia = "".join(url.split())
     solicitud = urllib.request.Request(
@@ -476,8 +513,6 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
         "jug_api": jugadores,
         "max_api": max_jugadores
     }
-
-
 def obtener_ping_guardado(key):
     with lock_ping_cache:
         return estado_ping_cache.get(key)
@@ -566,8 +601,6 @@ def agregar_descubiertos_y_pintar(nuevos_items):
     resultados_api = convertir_cache_a_resultados(copia_completa)
     root.after(0, lambda datos=resultados_api: sincronizar_interfaz(datos))
     threading.Thread(target=actualizar_estado_udp, daemon=True).start()
-
-
 def descargar_desde_gameservers_paralelo():
     global servidores_descubiertos
 
@@ -673,8 +706,6 @@ def descargar_desde_gameservers_paralelo():
 
     if lista_limpia:
         threading.Thread(target=actualizar_estado_udp, daemon=True).start()
-
-
 def consultar_udp_directo(ip, puerto):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(0.7)
@@ -838,8 +869,6 @@ def actualizar_estado_udp():
     finally:
         with lock_estado_udp:
             actualizando_udp = False
-
-
 def volver_arriba_de_las_listas():
     for canvas in canvases.values():
         try:
@@ -884,6 +913,7 @@ def alternar_favorito(key):
 def alternar_filtro_favoritos():
     global solo_favoritos
     solo_favoritos = not solo_favoritos
+    guardar_config()
     actualizar_insignia_favoritos()
     sincronizar_interfaz(ultimos_resultados)
     root.after_idle(volver_arriba_de_las_listas)
@@ -922,13 +952,6 @@ def aplicar_filtros(resultados):
     return filtrados
 
 
-def limpiar_busqueda():
-    if busqueda_var is not None:
-        busqueda_var.set("")
-    if entrada_busqueda is not None:
-        entrada_busqueda.focus_set()
-
-
 def cerrar_aviso_primera_ejecucion():
     global aviso_primera_ejecucion
 
@@ -954,7 +977,7 @@ def mostrar_aviso_primera_ejecucion():
     ventana.resizable(False, False)
     ventana.transient(root)
 
-    ancho, alto = 390, 190
+    ancho, alto = 390, 200
     root.update_idletasks()
     x = root.winfo_rootx() + (root.winfo_width() - ancho) // 2
     y = root.winfo_rooty() + (root.winfo_height() - alto) // 2
@@ -999,20 +1022,20 @@ def mostrar_aviso_primera_ejecucion():
     tk.Button(
         ventana,
         text="Close",
-        font=("Segoe UI", 8, "bold"),
-        width=6,
+        font=("Segoe UI", 9, "bold"),
         bg="#333333",
         fg="white",
         activebackground="#444444",
         activeforeground="white",
         bd=0,
         highlightthickness=0,
+        padx=18,
+        pady=5,
+        cursor="hand2",
         command=cerrar_aviso_primera_ejecucion
-    ).pack(anchor="e", padx=12, pady=(0, 10))
+    ).pack(anchor="e", padx=12, pady=(4, 12))
 
     ventana.bind("<Escape>", lambda _event: cerrar_aviso_primera_ejecucion())
-
-
 def crear_contenedor_con_scroll(padre):
     contenedor = tk.Frame(padre, bg="#121212")
     canvas = tk.Canvas(
@@ -1106,7 +1129,6 @@ def sincronizar_interfaz(resultados):
                 pady=10
             )
             info_frame = tk.Frame(frame, bg="#1e1e1e")
-            info_frame.pack(side="left", fill="both", expand=True)
 
             lbl_nombre = tk.Label(
                 info_frame,
@@ -1130,6 +1152,7 @@ def sincronizar_interfaz(resultados):
 
             derecha = tk.Frame(frame, bg="#1e1e1e")
             derecha.pack(side="right")
+            info_frame.pack(side="left", fill="both", expand=True)
 
             estrella_servidor = tk.Button(
                 derecha,
@@ -1142,6 +1165,7 @@ def sincronizar_interfaz(resultados):
                 activeforeground="#ffe3a0",
                 bd=0,
                 highlightthickness=0,
+                takefocus=False,
                 cursor="hand2"
             )
             estrella_servidor.pack(side="left", padx=(0, 5))
@@ -1162,8 +1186,17 @@ def sincronizar_interfaz(resultados):
                 "modo_juego": resultado["modo_juego"]
             }
 
-            boton = tk.Button(
+            marco_boton = tk.Frame(
                 derecha,
+                bg="#1e1e1e",
+                width=85,
+                height=38
+            )
+            marco_boton.pack(side="right")
+            marco_boton.pack_propagate(False)
+
+            boton = tk.Button(
+                marco_boton,
                 text="CONNECT",
                 font=("Segoe UI", 9, "bold"),
                 width=24,
@@ -1181,7 +1214,7 @@ def sincronizar_interfaz(resultados):
                 command=lambda d=datos_servidor, b=boton:
                 conectar_servidor(d, b)
             )
-            boton.pack(side="right")
+            boton.pack(fill="both", expand=True)
 
             estrella_servidor.config(
                 command=lambda k=key: alternar_favorito(k)
@@ -1242,6 +1275,7 @@ def sincronizar_interfaz(resultados):
 
 
 def cambiar_filtro_vacios():
+    guardar_config()
     sincronizar_interfaz(ultimos_resultados)
 
 
@@ -1275,8 +1309,6 @@ def ciclo_auto_refresh():
         ).start()
 
     root.after(6000, ciclo_auto_refresh)
-
-
 def abrir_about():
     ventana = tk.Toplevel(root)
     ventana.title("About")
@@ -1285,7 +1317,7 @@ def abrir_about():
     ventana.transient(root)
     ventana.grab_set()
 
-    ancho, alto = 480, 370
+    ancho, alto = 480, 385
     root.update_idletasks()
     x = root.winfo_rootx() + (root.winfo_width() - ancho) // 2
     y = root.winfo_rooty() + (root.winfo_height() - alto) // 2
@@ -1325,7 +1357,6 @@ def abrir_about():
             "• Carregamento imediato: Armazena a lista de servidores localmente para uma inicialização rápida."
         )
     }
-
 
     def copiar_correo(lbl):
         try:
@@ -1379,10 +1410,10 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.0"),
+            ("Version:", "1.0.1"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
-            ("GitHub:", "https://github.com/LTDA-lab")
+            ("GitHub:", "https://github.com")
         ]
 
         for etiqueta, valor in datos_about:
@@ -1430,23 +1461,25 @@ def abrir_about():
                 lbl.bind(
                     "<Button-1>",
                     lambda _e: webbrowser.open(
-                        "https://github.com/LTDA-lab"
+                        "https://github.com"
                     )
                 )
 
     tk.Button(
         ventana,
         text="Close",
-        font=("Segoe UI", 8, "bold"),
-        width=6,
+        font=("Segoe UI", 9, "bold"),
         bg="#333333",
         fg="white",
         activebackground="#444444",
         activeforeground="white",
         bd=0,
         highlightthickness=0,
+        padx=18,
+        pady=5,
+        cursor="hand2",
         command=ventana.destroy
-    ).pack(anchor="e", padx=12, pady=(0, 10))
+    ).pack(anchor="e", padx=12, pady=(4, 12))
 
     ventana.bind("<Escape>", lambda _event: ventana.destroy())
 
@@ -1458,7 +1491,10 @@ root.geometry("670x540")
 root.configure(bg="#121212")
 root.resizable(False, False)
 
-ocultar_vacios_var = tk.BooleanVar(master=root, value=True)
+ocultar_vacios_var = tk.BooleanVar(
+    master=root,
+    value=config_inicial["ocultar_vacios"]
+)
 busqueda_var = tk.StringVar(master=root)
 
 style = ttk.Style()
@@ -1549,8 +1585,6 @@ chk_ocultar_vacios = tk.Checkbutton(
 )
 chk_ocultar_vacios.pack(side="right", padx=(0, 7))
 
-# Se conserva una sola franja limpia. El conjunto buscador+estrella
-# queda a la derecha y ligeramente más abajo, como en la imagen.
 barra_filtros = tk.Frame(root, bg="#121212")
 barra_filtros.pack(fill="x", padx=20, pady=(8, 0))
 
@@ -1602,23 +1636,27 @@ busqueda_var.trace_add("write", cambiar_busqueda)
 
 contenedor_boton_favoritos = tk.Frame(
     grupo_busqueda_favoritos,
-    bg="#121212",
-    width=38,
-    height=32
+    bg="#242424",
+    width=38
 )
-contenedor_boton_favoritos.pack(side="left", padx=(8, 0))
+contenedor_boton_favoritos.pack(side="left", fill="y", padx=(8, 0))
 contenedor_boton_favoritos.pack_propagate(False)
 
 boton_favoritos = tk.Button(
     contenedor_boton_favoritos,
     text="★",
-    font=("Segoe UI Symbol", 17, "bold"),
+    font=("Segoe UI", 14, "bold"),
     bg="#242424",
     fg="#dddddd",
     activebackground="#333333",
     activeforeground="#ffe3a0",
     bd=0,
     highlightthickness=0,
+    takefocus=False,
+    anchor="center",
+    justify="center",
+    padx=0,
+    pady=0,
     cursor="hand2",
     command=alternar_filtro_favoritos
 )
