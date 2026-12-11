@@ -1413,7 +1413,7 @@ def abrir_about():
             ("Version:", "1.0.1"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
-            ("GitHub:", "https://github.com")
+            ("GitHub:", "https://github.com/LTDA-lab")
         ]
 
         for etiqueta, valor in datos_about:
@@ -1461,7 +1461,7 @@ def abrir_about():
                 lbl.bind(
                     "<Button-1>",
                     lambda _e: webbrowser.open(
-                        "https://github.com"
+                        "https://github.com/LTDA-lab"
                     )
                 )
 
