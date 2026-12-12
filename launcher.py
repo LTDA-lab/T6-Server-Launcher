@@ -371,15 +371,6 @@ def conectar_automaticamente(datos_srv):
 
 
 def conectar_servidor(datos_srv, boton):
-    comando_consola = f"connect {datos_srv['ip']}:{datos_srv['port']}"
-
-    try:
-        root.clipboard_clear()
-        root.clipboard_append(comando_consola)
-        root.update_idletasks()
-    except tk.TclError:
-        return
-
     temporizador_anterior = getattr(boton, "_temporizador_reset", None)
     if temporizador_anterior is not None:
         try:
@@ -409,6 +400,7 @@ def conectar_servidor(datos_srv, boton):
             pass
 
     boton._temporizador_reset = root.after(2500, restaurar_boton)
+
 def descargar_json_curl_paralelo(url, timeout_seg=5):
     url_limpia = "".join(url.split())
     solicitud = urllib.request.Request(
@@ -1410,7 +1402,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.1"),
+            ("Version:", "1.0.2"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("GitHub:", "https://github.com/LTDA-lab")
