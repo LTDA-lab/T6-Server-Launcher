@@ -166,6 +166,8 @@ def configurar_estilo_pestanas(style, nombre, color_fondo):
             })
         ]
     )
+
+
 def cargar_favoritos():
     try:
         if os.path.exists(RUTA_FAVORITOS):
@@ -238,6 +240,8 @@ def guardar_config():
 favoritos = cargar_favoritos()
 config_inicial = cargar_config()
 solo_favoritos = config_inicial["solo_favoritos"]
+
+
 def cargar_cache_disco():
     try:
         if os.path.exists(RUTA_CACHE):
@@ -304,6 +308,8 @@ def enviar_texto_a_consola_externa(hwnd, texto):
     user32.PostMessageW(hwnd, WM_KEYDOWN, 0x0D, 0x001C0001)
     time.sleep(0.02)
     user32.PostMessageW(hwnd, WM_KEYUP, 0x0D, 0xC01C0001)
+
+
 def buscar_ventanas_plutonium():
     user32 = ctypes.windll.user32
     hwnd_juego = None
@@ -400,6 +406,7 @@ def conectar_servidor(datos_srv, boton):
             pass
 
     boton._temporizador_reset = root.after(2500, restaurar_boton)
+
 
 def descargar_json_curl_paralelo(url, timeout_seg=5):
     url_limpia = "".join(url.split())
@@ -505,6 +512,8 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
         "jug_api": jugadores,
         "max_api": max_jugadores
     }
+
+
 def obtener_ping_guardado(key):
     with lock_ping_cache:
         return estado_ping_cache.get(key)
@@ -530,6 +539,45 @@ def color_para_ping(ping):
         round(a + (b - a) * porcentaje)
         for a, b in zip(inicio, fin)
     )
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
+
+
+def color_para_ocupacion(jugadores, max_jugadores):
+    try:
+        jugadores = max(0, int(jugadores))
+        max_jugadores = int(max_jugadores)
+    except (TypeError, ValueError):
+        return "#234d2d"
+
+    if max_jugadores <= 0:
+        return "#234d2d"
+
+    jugadores = min(jugadores, max_jugadores)
+    paso = min(max_jugadores, (jugadores // 3) * 3)
+    punto_amarillo = max(3, max_jugadores // 2)
+
+    verde = (35, 77, 45)
+    amarillo = (91, 75, 31)
+    rojo = (90, 41, 41)
+
+    if jugadores == max_jugadores:
+        rgb = rojo
+    elif paso <= punto_amarillo:
+        porcentaje = paso / punto_amarillo
+        inicio, fin = verde, amarillo
+        rgb = tuple(
+            round(a + (b - a) * porcentaje)
+            for a, b in zip(inicio, fin)
+        )
+    else:
+        porcentaje = (paso - punto_amarillo) / (
+            max_jugadores - punto_amarillo
+        )
+        rgb = tuple(
+            round(a + (b - a) * porcentaje)
+            for a, b in zip(amarillo, rojo)
+        )
+
     return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
@@ -593,6 +641,8 @@ def agregar_descubiertos_y_pintar(nuevos_items):
     resultados_api = convertir_cache_a_resultados(copia_completa)
     root.after(0, lambda datos=resultados_api: sincronizar_interfaz(datos))
     threading.Thread(target=actualizar_estado_udp, daemon=True).start()
+
+
 def descargar_desde_gameservers_paralelo():
     global servidores_descubiertos
 
@@ -698,6 +748,8 @@ def descargar_desde_gameservers_paralelo():
 
     if lista_limpia:
         threading.Thread(target=actualizar_estado_udp, daemon=True).start()
+
+
 def consultar_udp_directo(ip, puerto):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(0.7)
@@ -861,6 +913,8 @@ def actualizar_estado_udp():
     finally:
         with lock_estado_udp:
             actualizando_udp = False
+
+
 def volver_arriba_de_las_listas():
     for canvas in canvases.values():
         try:
@@ -1028,6 +1082,8 @@ def mostrar_aviso_primera_ejecucion():
     ).pack(anchor="e", padx=12, pady=(4, 12))
 
     ventana.bind("<Escape>", lambda _event: cerrar_aviso_primera_ejecucion())
+
+
 def crear_contenedor_con_scroll(padre):
     contenedor = tk.Frame(padre, bg="#121212")
     canvas = tk.Canvas(
@@ -1218,6 +1274,16 @@ def sincronizar_interfaz(resultados):
                 "lbl_info": lbl_info,
                 "lbl_ping": lbl_ping,
                 "estrella": estrella_servidor,
+                "fondos": (
+                    frame,
+                    info_frame,
+                    lbl_nombre,
+                    lbl_info,
+                    derecha,
+                    estrella_servidor,
+                    lbl_ping,
+                    marco_boton
+                ),
                 "datos": datos_servidor
             }
 
@@ -1235,6 +1301,13 @@ def sincronizar_interfaz(resultados):
             ),
             fg="#dddddd"
         )
+        color_fondo = color_para_ocupacion(
+            resultado["jugadores"],
+            resultado["max_jug"]
+        )
+        for widget in tarjeta["fondos"]:
+            widget.config(bg=color_fondo)
+        tarjeta["estrella"].config(activebackground=color_fondo)
         tarjeta["lbl_ping"].config(
             text=resultado["ping_txt"],
             fg=resultado["color_ping"]
@@ -1301,6 +1374,8 @@ def ciclo_auto_refresh():
         ).start()
 
     root.after(6000, ciclo_auto_refresh)
+
+
 def abrir_about():
     ventana = tk.Toplevel(root)
     ventana.title("About")
@@ -1402,7 +1477,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.2"),
+            ("Version:", "1.0.3"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("GitHub:", "https://github.com/LTDA-lab")
