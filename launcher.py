@@ -29,6 +29,7 @@ else:
 RUTA_CACHE = os.path.join(CARPETA_BASE, "servers_cache.json")
 RUTA_FAVORITOS = os.path.join(CARPETA_BASE, "servers_favorites.json")
 RUTA_CONFIG = os.path.join(CARPETA_BASE, "launcher_config.json")
+URL_API_PLUTONIUM = "https://codservers.pages.dev/plutonium-api/"
 PRIMERA_EJECUCION = not os.path.exists(RUTA_CACHE)
 aviso_primera_ejecucion = None
 
@@ -286,6 +287,76 @@ def limpiar_colores(texto):
     return re.sub(r"\^[0-9a-zA-Z]", "", str(texto)).strip()
 
 
+def tiene_colores_cod(texto):
+    return bool(re.search(r"\^[0-9]", str(texto)))
+
+
+def normalizar_nombre_cod(texto):
+    texto = str(texto)
+    texto = texto.replace("&#94;", "^").replace("&amp;", "&")
+    texto = re.sub(r"\\+x(?:5e|5E)|\\+u(?:005e|005E)", "^", texto)
+    return texto.strip()
+
+
+COLORES_COD = {
+    "0": "#888888",
+    "1": "#ff0000",
+    "2": "#00ff00",
+    "3": "#ffff00",
+    "4": "#0000ff",
+    "5": "#00ffff",
+    "6": "#ff00ff",
+    "7": "#ffffff",
+    "8": "#ff7f00",
+    "9": "#7f7f7f"
+}
+
+
+def actualizar_nombre_cod(widget, texto):
+    texto = normalizar_nombre_cod(texto)
+    widget.configure(state="normal")
+    widget.delete("1.0", "end")
+
+    color_actual = "7"
+    posicion = 0
+
+    while posicion < len(texto):
+        if texto[posicion] == "^" and posicion + 1 < len(texto):
+            siguiente = texto[posicion + 1]
+
+            if siguiente == "^":
+                widget.insert("end", "^", f"cod_{color_actual}")
+                posicion += 2
+                continue
+
+            if siguiente in COLORES_COD:
+                color_actual = siguiente
+                posicion += 2
+                continue
+
+        siguiente_marca = texto.find("^", posicion)
+        if siguiente_marca == -1:
+            siguiente_marca = len(texto)
+
+        if siguiente_marca == posicion:
+            widget.insert(
+                "end",
+                texto[posicion],
+                f"cod_{color_actual}"
+            )
+            posicion += 1
+            continue
+
+        widget.insert(
+            "end",
+            texto[posicion:siguiente_marca],
+            f"cod_{color_actual}"
+        )
+        posicion = siguiente_marca
+
+    widget.configure(state="disabled")
+
+
 def texto_busqueda_normalizado(texto):
     texto = unicodedata.normalize("NFKD", str(texto))
     texto = "".join(
@@ -452,7 +523,7 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
     else:
         return None
 
-    nombre = limpiar_colores(
+    nombre = normalizar_nombre_cod(
         servidor.get("name") or servidor.get("hostname") or ""
     )
     ip = str(servidor.get("ip", "")).strip()
@@ -512,6 +583,34 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
         "jug_api": jugadores,
         "max_api": max_jugadores
     }
+
+
+def obtener_nombres_desde_plutonium():
+    url = f"{URL_API_PLUTONIUM}?_={int(time.time() // 20)}"
+    servidores = descargar_json_curl_paralelo(url, timeout_seg=10)
+    if not isinstance(servidores, list):
+        raise ValueError("Respuesta inválida de la API de Plutonium")
+
+    nombres = {}
+    for servidor in servidores:
+        if not isinstance(servidor, dict):
+            continue
+
+        juego = str(servidor.get("game", "")).strip().lower()
+        if juego not in ("t6mp", "t6zm"):
+            continue
+
+        ip = str(servidor.get("ip", "")).strip()
+        try:
+            puerto = int(servidor.get("port", 0))
+        except (TypeError, ValueError):
+            continue
+
+        nombre = normalizar_nombre_cod(servidor.get("hostname") or "")
+        if ip and puerto > 0 and nombre:
+            nombres[f"{ip}:{puerto}"] = nombre
+
+    return nombres
 
 
 def obtener_ping_guardado(key):
@@ -599,7 +698,7 @@ def convertir_cache_a_resultados(lista):
                 "key": servidor["key"],
                 "ip": servidor["ip"],
                 "port": servidor["port"],
-                "nombre": servidor["nombre"],
+                "nombre": normalizar_nombre_cod(servidor["nombre"]),
                 "modo_juego": servidor["modo_juego"],
                 "mapa": servidor.get("mapa_api", "Unknown"),
                 "modo": servidor.get("modo_api", "Unknown"),
@@ -739,12 +838,33 @@ def descargar_desde_gameservers_paralelo():
         return
 
     lista_limpia = list(encontrados_totales.values())
+    error_api_plutonium = None
+    try:
+        nombres_plutonium = obtener_nombres_desde_plutonium()
+        for servidor in lista_limpia:
+            nombre_plutonium = nombres_plutonium.get(servidor["key"])
+            if nombre_plutonium and (
+                tiene_colores_cod(nombre_plutonium)
+                or not tiene_colores_cod(servidor.get("nombre", ""))
+            ):
+                servidor["nombre"] = nombre_plutonium
+    except Exception as error:
+        error_api_plutonium = str(error)
+
     with lock_servidores:
         servidores_descubiertos = lista_limpia
         guardar_cache_disco(lista_limpia)
 
     resultados_api = convertir_cache_a_resultados(lista_limpia)
     root.after(0, lambda datos=resultados_api: sincronizar_interfaz(datos))
+    if error_api_plutonium:
+        root.after(
+            0,
+            lambda mensaje=error_api_plutonium: lbl_estado.config(
+                text=f"Plutonium names unavailable: {mensaje}",
+                fg="#ffb74d"
+            )
+        )
 
     if lista_limpia:
         threading.Thread(target=actualizar_estado_udp, daemon=True).start()
@@ -752,7 +872,7 @@ def descargar_desde_gameservers_paralelo():
 
 def consultar_udp_directo(ip, puerto):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.settimeout(0.7)
+    sock.settimeout(1.2)
 
     try:
         try:
@@ -786,13 +906,23 @@ def consultar_udp_directo(ip, puerto):
                 MODOS.get(modo_raw.lower(), modo_raw.upper())
                 if modo_raw else ""
             )
+            nombre = (
+                info.get("sv_hostname")
+                or info.get("hostname")
+                or info.get("sv_name")
+                or info.get("name")
+                or info.get("server_name")
+                or ""
+            ).strip()
+            nombre = normalizar_nombre_cod(nombre)
 
             return (
                 ping,
                 jugadores_reales,
                 info.get("sv_maxclients", ""),
                 mapa,
-                modo
+                modo,
+                nombre
             )
         except (OSError, socket.timeout):
             pass
@@ -803,7 +933,7 @@ def consultar_udp_directo(ip, puerto):
             datos, _ = sock.recvfrom(2048)
             if datos:
                 ping = max(1, int((time.perf_counter() - inicio) * 1000))
-                return ping, None, "", "", ""
+                return ping, None, "", "", "", ""
         except (OSError, socket.timeout):
             pass
 
@@ -853,9 +983,27 @@ def actualizar_estado_udp():
             udp = consultar_udp_directo(servidor["ip"], servidor["port"])
 
             if udp is not None:
-                ping, jugadores, max_udp, mapa_udp, modo_udp = udp
+                (
+                    ping,
+                    jugadores,
+                    max_udp,
+                    mapa_udp,
+                    modo_udp,
+                    nombre_udp
+                ) = udp
                 ping_txt = f"{ping} ms"
                 color_ping = color_para_ping(ping)
+
+                nombre_api = normalizar_nombre_cod(
+                    servidor.get("nombre", "")
+                )
+                nombre_udp = normalizar_nombre_cod(nombre_udp)
+                if tiene_colores_cod(nombre_api):
+                    nombre = nombre_api
+                elif tiene_colores_cod(nombre_udp):
+                    nombre = nombre_udp
+                else:
+                    nombre = nombre_udp or nombre_api
 
                 with lock_ping_cache:
                     estado_ping_cache[key] = (ping_txt, color_ping)
@@ -864,7 +1012,7 @@ def actualizar_estado_udp():
                     "key": key,
                     "ip": servidor["ip"],
                     "port": servidor["port"],
-                    "nombre": servidor["nombre"],
+                    "nombre": nombre,
                     "modo_juego": servidor["modo_juego"],
                     "mapa": mapa_udp or servidor.get("mapa_api", "Unknown"),
                     "modo": modo_udp or servidor.get("modo_api", "Unknown"),
@@ -887,7 +1035,7 @@ def actualizar_estado_udp():
                 "key": key,
                 "ip": servidor["ip"],
                 "port": servidor["port"],
-                "nombre": servidor["nombre"],
+                "nombre": normalizar_nombre_cod(servidor["nombre"]),
                 "modo_juego": servidor["modo_juego"],
                 "mapa": servidor.get("mapa_api", "Unknown"),
                 "modo": servidor.get("modo_api", "Unknown"),
@@ -985,7 +1133,7 @@ def aplicar_filtros(resultados):
 
         if texto:
             campos = (
-                resultado.get("nombre", ""),
+                limpiar_colores(resultado.get("nombre", "")),
                 resultado.get("mapa", ""),
                 resultado.get("modo", "")
             )
@@ -1178,14 +1326,24 @@ def sincronizar_interfaz(resultados):
             )
             info_frame = tk.Frame(frame, bg="#1e1e1e")
 
-            lbl_nombre = tk.Label(
+            lbl_nombre = tk.Text(
                 info_frame,
-                text=resultado["nombre"],
+                height=1,
+                wrap="none",
                 font=("Segoe UI", 11, "bold"),
                 bg="#1e1e1e",
-                fg="#ffffff",
-                anchor="w"
+                bd=0,
+                padx=0,
+                pady=0,
+                highlightthickness=0,
+                takefocus=False,
+                state="disabled"
             )
+            for codigo, color in COLORES_COD.items():
+                lbl_nombre.tag_configure(
+                    f"cod_{codigo}",
+                    foreground=color
+                )
             lbl_nombre.pack(fill="x")
 
             lbl_info = tk.Label(
@@ -1284,7 +1442,8 @@ def sincronizar_interfaz(resultados):
                     lbl_ping,
                     marco_boton
                 ),
-                "datos": datos_servidor
+                "datos": datos_servidor,
+                "nombre_raw": None
             }
 
         tarjeta = tarjetas_activas[key]
@@ -1292,7 +1451,13 @@ def sincronizar_interfaz(resultados):
         tarjeta["datos"]["port"] = resultado["port"]
         tarjeta["datos"]["modo_juego"] = resultado["modo_juego"]
 
-        tarjeta["lbl_nombre"].config(text=resultado["nombre"])
+        if tarjeta["nombre_raw"] != resultado["nombre"]:
+            actualizar_nombre_cod(
+                tarjeta["lbl_nombre"],
+                resultado["nombre"]
+            )
+            tarjeta["nombre_raw"] = resultado["nombre"]
+
         tarjeta["lbl_info"].config(
             text=(
                 f"Map: {resultado['mapa']}  |  "
@@ -1477,7 +1642,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.3"),
+            ("Version:", "1.0.4"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("GitHub:", "https://github.com/LTDA-lab")
