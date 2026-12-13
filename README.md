@@ -6,7 +6,8 @@ The application displays server information, including player counts, maps, game
 
 ## Application Preview
 
-<img width="672" height="572" alt="2026-12-12 17_52_35-T6 Server Launcher" src="https://github.com/user-attachments/assets/b8d52aae-e78d-4ff1-9a6a-647e35337bb6" />
+<img width="672" height="572" alt="2026-12-12 21_58_56-T6 Server Launcher" src="https://github.com/user-attachments/assets/d9a200b9-91c2-4221-90c0-f598ec6350a8" />
+
 
 
 ## Download
