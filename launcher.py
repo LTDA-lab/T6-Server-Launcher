@@ -1504,14 +1504,43 @@ def crear_contenedor_con_scroll(padre):
     return contenedor, contenido, canvas
 
 
+def normalizar_url_webfront(url_raw):
+    url = str(url_raw or "").strip()
+    if not url:
+        return ""
+
+    if not url.startswith(("http://", "https://")):
+        url = f"http://{url}"
+
+    esquema, resto = url.split("://", 1)
+    autoridad, sep_ruta, ruta = resto.partition("/")
+
+    if "@" in autoridad:
+        credenciales, _, host_puerto = autoridad.rpartition("@")
+        prefijo_auth = f"{credenciales}@"
+    else:
+        host_puerto = autoridad
+        prefijo_auth = ""
+
+    # Si es IPv6 sin corchetes (tiene más de un ':')
+    if host_puerto.count(":") > 1 and not host_puerto.startswith("["):
+        ip_partes = host_puerto.rsplit(":", 1)
+        posible_puerto = ip_partes[1]
+        if posible_puerto.isdigit() and 1 <= int(posible_puerto) <= 65535:
+            host_puerto = f"[{ip_partes[0]}]:{posible_puerto}"
+        else:
+            host_puerto = f"[{host_puerto}]"
+
+    return f"{esquema}://{prefijo_auth}{host_puerto}{sep_ruta}{ruta}"
+
+
 def renderizar_detalle_tarjeta(tarjeta, resultado):
     tarjeta["lbl_pais"].config(
         text=f"Country: {resultado.get('pais', 'Unknown')}"
     )
 
-    wf_url = str(resultado.get("webfront", "")).strip()
-    if wf_url and not wf_url.startswith(("http://", "https://")):
-        wf_url = f"https://{wf_url}"
+    wf_url = normalizar_url_webfront(resultado.get("webfront", ""))
+
 
     if wf_url.startswith(("http://", "https://")):
         tarjeta["lbl_webfront"].config(
@@ -2178,7 +2207,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.10"),
+            ("Version:", "1.1.0"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
