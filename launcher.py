@@ -679,7 +679,6 @@ def color_para_ocupacion(jugadores, max_jugadores):
 
     return "#{:02x}{:02x}{:02x}".format(*rgb)
 
-
 def convertir_cache_a_resultados(lista):
     resultados = []
 
@@ -838,7 +837,6 @@ def descargar_desde_gameservers_paralelo():
         return
 
     lista_limpia = list(encontrados_totales.values())
-    error_api_plutonium = None
     try:
         nombres_plutonium = obtener_nombres_desde_plutonium()
         for servidor in lista_limpia:
@@ -848,8 +846,8 @@ def descargar_desde_gameservers_paralelo():
                 or not tiene_colores_cod(servidor.get("nombre", ""))
             ):
                 servidor["nombre"] = nombre_plutonium
-    except Exception as error:
-        error_api_plutonium = str(error)
+    except Exception:
+        pass
 
     with lock_servidores:
         servidores_descubiertos = lista_limpia
@@ -857,14 +855,7 @@ def descargar_desde_gameservers_paralelo():
 
     resultados_api = convertir_cache_a_resultados(lista_limpia)
     root.after(0, lambda datos=resultados_api: sincronizar_interfaz(datos))
-    if error_api_plutonium:
-        root.after(
-            0,
-            lambda mensaje=error_api_plutonium: lbl_estado.config(
-                text=f"Plutonium names unavailable: {mensaje}",
-                fg="#ffb74d"
-            )
-        )
+
 
     if lista_limpia:
         threading.Thread(target=actualizar_estado_udp, daemon=True).start()
@@ -1538,7 +1529,8 @@ def ciclo_auto_refresh():
             daemon=True
         ).start()
 
-    root.after(6000, ciclo_auto_refresh)
+    root.after(4000, ciclo_auto_refresh)
+
 
 
 def abrir_about():
@@ -1642,7 +1634,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.4"),
+            ("Version:", "1.0.5"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("GitHub:", "https://github.com/LTDA-lab")
@@ -1913,6 +1905,8 @@ texto_insignia_favoritos.pack(fill="both", expand=True)
 
 notebook = ttk.Notebook(root, style="Main.TNotebook")
 notebook.pack(fill="both", expand=True, padx=20, pady=(0, 15))
+notebook.bind("<MouseWheel>", lambda _event: "break")
+
 
 tab_mp, tab_mp_contenido, canvas_mp = crear_contenedor_con_scroll(notebook)
 tab_zm, tab_zm_contenido, canvas_zm = crear_contenedor_con_scroll(notebook)
