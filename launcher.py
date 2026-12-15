@@ -1778,10 +1778,12 @@ def sincronizar_interfaz(resultados, forzar=False):
                 activeforeground="white",
                 bd=0,
                 highlightthickness=0,
+                takefocus=False,
                 padx=2,
                 pady=7,
                 cursor="hand2"
             )
+
             boton.config(
                 command=lambda d=datos_servidor, b=boton:
                 conectar_servidor(d, b)
@@ -2176,7 +2178,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.9"),
+            ("Version:", "1.0.10"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
