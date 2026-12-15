@@ -101,6 +101,9 @@ datos_plutonium_cache = {}
 datos_master_cache = {}
 
 orden_actual_tabs = {"t6mp": [], "t6zm": []}
+limite_visible_tabs = {"t6mp": 45, "t6zm": 45}
+ultimo_scroll_ts = 0.0
+
 servidores_descubiertos = []
 ultimos_resultados = []
 favoritos = set()
@@ -109,11 +112,16 @@ canvases = {}
 lock_servidores = threading.Lock()
 lock_estado_api = threading.Lock()
 lock_estado_udp = threading.Lock()
+lock_estado_plutonium = threading.Lock()
 lock_ping_cache = threading.Lock()
+
 
 buscando_en_api = False
 actualizando_udp = False
+buscando_plutonium = False
 ultimo_fetch_api = 0.0
+ultimo_fetch_plutonium = 0.0
+
 ocultar_vacios_var = None
 estado_ping_cache = {}
 
@@ -616,7 +624,7 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
 
 
 def obtener_datos_desde_plutonium():
-    url = f"{URL_API_PLUTONIUM}?_={int(time.time() // 20)}"
+    url = f"{URL_API_PLUTONIUM}?_={int(time.time() // 10)}"
     servidores = descargar_json_curl_paralelo(url, timeout_seg=10)
     if not isinstance(servidores, list):
         raise ValueError("Respuesta inválida de la API de Plutonium")
@@ -985,21 +993,21 @@ def descargar_desde_gameservers_paralelo():
     if not barrido_completo:
         return
 
-    global datos_plutonium_cache, datos_master_cache
+    global datos_master_cache
     lista_limpia = list(encontrados_totales.values())
-    try:
-        datos_plutonium_cache = obtener_datos_desde_plutonium()
-        for servidor in lista_limpia:
-            info_pluto = datos_plutonium_cache.get(servidor["key"])
-            if info_pluto:
-                nombre_pluto = info_pluto.get("nombre", "")
-                if nombre_pluto and (
-                    tiene_colores_cod(nombre_pluto)
-                    or not tiene_colores_cod(servidor.get("nombre", ""))
-                ):
-                    servidor["nombre"] = nombre_pluto
-    except Exception:
-        pass
+    if not datos_plutonium_cache:
+        sincronizar_plutonium_en_cache()
+
+    for servidor in lista_limpia:
+        info_pluto = datos_plutonium_cache.get(servidor["key"])
+        if info_pluto:
+            nombre_pluto = info_pluto.get("nombre", "")
+            if nombre_pluto and (
+                tiene_colores_cod(nombre_pluto)
+                or not tiene_colores_cod(servidor.get("nombre", ""))
+            ):
+                servidor["nombre"] = nombre_pluto
+
 
     try:
         wf_map = obtener_webfronts_desde_master()
@@ -1018,15 +1026,22 @@ def descargar_desde_gameservers_paralelo():
 
 
     with lock_servidores:
+        anteriores = {s["key"]: s for s in servidores_descubiertos}
+        for srv in lista_limpia:
+            prev = anteriores.get(srv["key"])
+            if prev and srv["key"] in estado_ping_cache:
+                srv["jug_api"] = prev.get("jug_api", srv["jug_api"])
+                srv["mapa_api"] = prev.get("mapa_api", srv["mapa_api"])
+                srv["modo_api"] = prev.get("modo_api", srv["modo_api"])
         servidores_descubiertos = lista_limpia
         guardar_cache_disco(lista_limpia)
 
     resultados_api = convertir_cache_a_resultados(lista_limpia)
     root.after(0, lambda datos=resultados_api: sincronizar_interfaz(datos))
 
-
     if lista_limpia:
         threading.Thread(target=actualizar_estado_udp, daemon=True).start()
+
 
 
 def consultar_udp_directo(ip, puerto):
@@ -1172,6 +1187,20 @@ def actualizar_estado_udp():
                 else:
                     nombre = nombre_udp or nombre_api
 
+                jugadores_final = (
+                    len(jugadores_actuales)
+                    if jugadores is None and jugadores_actuales
+                    else (
+                        servidor.get("jug_api", 0)
+                        if jugadores is None else jugadores
+                    )
+                )
+                servidor["jug_api"] = jugadores_final
+                if mapa_udp:
+                    servidor["mapa_api"] = mapa_udp
+                if modo_udp:
+                    servidor["modo_api"] = modo_udp
+
                 with lock_ping_cache:
                     estado_ping_cache[key] = (ping_txt, color_ping)
 
@@ -1183,10 +1212,8 @@ def actualizar_estado_udp():
                     "modo_juego": servidor["modo_juego"],
                     "mapa": mapa_udp or servidor.get("mapa_api", "Unknown"),
                     "modo": modo_udp or servidor.get("modo_api", "Unknown"),
-                    "jugadores": (
-                        servidor.get("jug_api", 0)
-                        if jugadores is None else jugadores
-                    ),
+                    "jugadores": jugadores_final,
+
                     "max_jug": max_udp or servidor.get("max_api", "18"),
                     "ping_txt": ping_txt,
                     "color_ping": color_ping,
@@ -1432,18 +1459,42 @@ def crear_contenedor_con_scroll(padre):
     def ajustar_ancho(event):
         canvas.itemconfigure(ventana_canvas, width=event.width)
 
+    def al_mover_scroll(*args):
+        scrollbar.set(*args)
+        verificar_carga_al_bajar()
+
     contenido.bind("<Configure>", actualizar_region)
     canvas.bind("<Configure>", ajustar_ancho)
-    canvas.configure(yscrollcommand=scrollbar.set)
+    canvas.configure(yscrollcommand=al_mover_scroll)
+
     canvas.pack(side="left", fill="both", expand=True)
     scrollbar.pack(side="right", fill="y")
 
+    def verificar_carga_al_bajar():
+        try:
+            _, fin = canvas.yview()
+            if fin >= 0.82:
+                modo_tab = "t6zm" if canvas is canvases.get("t6zm") else "t6mp"
+                total_modo = sum(
+                    1 for r in aplicar_filtros(ultimos_resultados)
+                    if r["modo_juego"] == modo_tab
+                )
+                if limite_visible_tabs[modo_tab] < total_modo:
+                    limite_visible_tabs[modo_tab] += 35
+                    sincronizar_interfaz(ultimos_resultados, forzar=True)
+        except tk.TclError:
+            pass
+
     def desplazar_rueda(event):
+        global ultimo_scroll_ts
         if event.delta:
+            ultimo_scroll_ts = time.time()
             canvas.yview_scroll(int(-event.delta / 120), "units")
+            verificar_carga_al_bajar()
 
     def activar_rueda(_event):
         canvas.bind_all("<MouseWheel>", desplazar_rueda)
+
 
     def desactivar_rueda(_event):
         canvas.unbind_all("<MouseWheel>")
@@ -1548,16 +1599,27 @@ def alternar_detalle_tarjeta(key):
     tarjeta["panel_detalle"].pack(fill="x", pady=(8, 0))
     tarjeta["btn_expandir"].config(text="⌃")
 
+    if (time.time() - ultimo_fetch_plutonium) >= 10.0:
+        threading.Thread(
+            target=tarea_refrescar_plutonium_rapido,
+            daemon=True
+        ).start()
 
-def sincronizar_interfaz(resultados):
-    global ultimos_resultados
+
+
+def sincronizar_interfaz(resultados, forzar=False):
+    global ultimos_resultados, tarjeta_expandida_key
 
     ultimos_resultados = list(resultados)
-    resultados_visibles = aplicar_filtros(ultimos_resultados)
 
-    if resultados_visibles:
+    if not forzar and (time.time() - ultimo_scroll_ts) < 0.35:
+        return
+
+    resultados_filtrados = aplicar_filtros(ultimos_resultados)
+
+    if resultados_filtrados:
         lbl_estado.config(
-            text=f"Active servers: {len(resultados_visibles)}",
+            text=f"Active servers: {len(resultados_filtrados)}",
             fg="#888888"
         )
     else:
@@ -1566,10 +1628,25 @@ def sincronizar_interfaz(resultados):
             fg="#ffb74d"
         )
 
+    grupos_ordenados = {}
+    resultados_visibles = []
+    for modo in ("t6mp", "t6zm"):
+        grupo = [r for r in resultados_filtrados if r["modo_juego"] == modo]
+        grupo.sort(
+            key=lambda item: (item["jugadores"], item["nombre"]),
+            reverse=True
+        )
+        limite = limite_visible_tabs.get(modo, 45)
+        recorte = grupo[:limite]
+        grupos_ordenados[modo] = recorte
+        resultados_visibles.extend(recorte)
+
     claves = {resultado["key"] for resultado in resultados_visibles}
 
     for key in list(tarjetas_activas.keys()):
         if key not in claves:
+            if tarjeta_expandida_key == key:
+                tarjeta_expandida_key = None
             try:
                 tarjetas_activas[key]["frame"].destroy()
             except tk.TclError:
@@ -1801,7 +1878,8 @@ def sincronizar_interfaz(resultados):
                 ),
                 "datos": datos_servidor,
                 "nombre_raw": None,
-                "ultimo_resultado": None
+                "ultimo_resultado": None,
+                "cache_visual": ()
             }
 
         tarjeta = tarjetas_activas[key]
@@ -1817,44 +1895,45 @@ def sincronizar_interfaz(resultados):
             )
             tarjeta["nombre_raw"] = resultado["nombre"]
 
-        tarjeta["lbl_info"].config(
-            text=(
-                f"Map: {resultado['mapa']}  |  "
-                f"Mode: {resultado['modo']}  |  "
-                f"Players: {resultado['jugadores']}/{resultado['max_jug']}"
-            ),
-            fg="#dddddd"
+        texto_info = (
+            f"Map: {resultado['mapa']}  |  "
+            f"Mode: {resultado['modo']}  |  "
+            f"Players: {resultado['jugadores']}/{resultado['max_jug']}"
         )
         color_fondo = color_para_ocupacion(
             resultado["jugadores"],
             resultado["max_jug"]
         )
-        for widget in tarjeta["fondos"]:
-            widget.config(bg=color_fondo)
-        tarjeta["estrella"].config(activebackground=color_fondo)
-        tarjeta["btn_expandir"].config(activebackground=color_fondo)
-        tarjeta["lbl_ping"].config(
-            text=resultado["ping_txt"],
-            fg=resultado["color_ping"]
+        es_fav = key in favoritos
+        estado_visual = (
+            texto_info,
+            color_fondo,
+            resultado["ping_txt"],
+            resultado["color_ping"],
+            es_fav
         )
-        tarjeta["estrella"].config(
-            fg="#ffd56a" if key in favoritos else "#777777",
-            activeforeground="#ffe3a0"
-        )
+
+        if tarjeta["cache_visual"] != estado_visual:
+            tarjeta["cache_visual"] = estado_visual
+            tarjeta["lbl_info"].config(text=texto_info, fg="#dddddd")
+            for widget in tarjeta["fondos"]:
+                widget.config(bg=color_fondo)
+            tarjeta["estrella"].config(
+                activebackground=color_fondo,
+                fg="#ffd56a" if es_fav else "#777777",
+                activeforeground="#ffe3a0"
+            )
+            tarjeta["btn_expandir"].config(activebackground=color_fondo)
+            tarjeta["lbl_ping"].config(
+                text=resultado["ping_txt"],
+                fg=resultado["color_ping"]
+            )
 
         if tarjeta_expandida_key == key:
             renderizar_detalle_tarjeta(tarjeta, resultado)
 
     for modo in ("t6mp", "t6zm"):
-        grupo = [
-            resultado for resultado in resultados_visibles
-            if resultado["modo_juego"] == modo
-        ]
-        grupo.sort(
-            key=lambda item: (item["jugadores"], item["nombre"]),
-            reverse=True
-        )
-        nuevo_orden = [item["key"] for item in grupo]
+        nuevo_orden = [item["key"] for item in grupos_ordenados[modo]]
 
         if orden_actual_tabs[modo] != nuevo_orden:
             orden_actual_tabs[modo] = nuevo_orden
@@ -1868,13 +1947,26 @@ def sincronizar_interfaz(resultados):
 
 
 
+
 def cambiar_filtro_vacios():
+    limite_visible_tabs["t6mp"] = 45
+    limite_visible_tabs["t6zm"] = 45
     guardar_config()
-    sincronizar_interfaz(ultimos_resultados)
+    sincronizar_interfaz(ultimos_resultados, forzar=True)
+    root.after_idle(volver_arriba_de_las_listas)
 
 
 def cambiar_busqueda(*_args):
-    sincronizar_interfaz(ultimos_resultados)
+    limite_visible_tabs["t6mp"] = 45
+    limite_visible_tabs["t6zm"] = 45
+    sincronizar_interfaz(ultimos_resultados, forzar=True)
+    if any(
+        canvas.winfo_exists() and canvas.yview()[0] > 0.0
+        for canvas in canvases.values()
+    ):
+        root.after_idle(volver_arriba_de_las_listas)
+
+
 
 
 def limpiar_busqueda():
@@ -1884,14 +1976,90 @@ def limpiar_busqueda():
         entrada_busqueda.focus_set()
 
 
+def sincronizar_plutonium_en_cache():
+    global datos_plutonium_cache, ultimo_fetch_plutonium, buscando_plutonium
+
+    with lock_estado_plutonium:
+        if buscando_plutonium:
+            return False
+        buscando_plutonium = True
+
+    try:
+        nuevos = obtener_datos_desde_plutonium()
+        if nuevos:
+            jugadores_udp_activos = {
+                res["key"]: int(res.get("jugadores", 0) or 0)
+                for res in ultimos_resultados
+            }
+            for key, prev_info in datos_plutonium_cache.items():
+                nuevo_info = nuevos.get(key)
+                prev_jugs = prev_info.get("jugadores", [])
+                if (
+                    nuevo_info is not None
+                    and not nuevo_info.get("jugadores")
+                    and prev_jugs
+                    and jugadores_udp_activos.get(key, 0) > 0
+                ):
+                    nuevo_info["jugadores"] = prev_jugs
+
+            datos_plutonium_cache = nuevos
+            ultimo_fetch_plutonium = time.time()
+            return True
+    except Exception:
+        pass
+    finally:
+        with lock_estado_plutonium:
+            buscando_plutonium = False
+    return False
+
+
+def tarea_refrescar_plutonium_rapido():
+    if not sincronizar_plutonium_en_cache():
+        return
+
+    def aplicar_jugadores_frescos():
+        for res in ultimos_resultados:
+            info_p = datos_plutonium_cache.get(res["key"])
+            if info_p is not None:
+                res["lista_jugadores"] = info_p.get("jugadores", [])
+
+        if tarjeta_expandida_key is not None:
+            tarjeta = tarjetas_activas.get(tarjeta_expandida_key)
+            if tarjeta and tarjeta.get("ultimo_resultado"):
+                res = dict(tarjeta["ultimo_resultado"])
+                res["lista_jugadores"] = (
+                    datos_plutonium_cache.get(
+                        tarjeta_expandida_key, {}
+                    ).get("jugadores", [])
+                )
+                tarjeta["ultimo_resultado"] = res
+                renderizar_detalle_tarjeta(tarjeta, res)
+
+    root.after(0, aplicar_jugadores_frescos)
+
+
+
 def refrescar_manual():
     lbl_estado.config(text="Searching servers...", fg="#ffb74d")
     threading.Thread(target=actualizar_estado_udp, daemon=True).start()
-    threading.Thread(target=tarea_descubrir_en_segundo_plano, daemon=True).start()
+    threading.Thread(
+        target=tarea_refrescar_plutonium_rapido,
+        daemon=True
+    ).start()
+    threading.Thread(
+        target=tarea_descubrir_en_segundo_plano,
+        daemon=True
+    ).start()
 
 
 def ciclo_auto_refresh():
     threading.Thread(target=actualizar_estado_udp, daemon=True).start()
+
+    if (time.time() - ultimo_fetch_plutonium) >= 15.0:
+        threading.Thread(
+            target=tarea_refrescar_plutonium_rapido,
+            daemon=True
+        ).start()
 
     with lock_estado_api:
         debe_buscar = (time.time() - ultimo_fetch_api) >= 45.0
@@ -1903,6 +2071,7 @@ def ciclo_auto_refresh():
         ).start()
 
     root.after(4000, ciclo_auto_refresh)
+
 
 
 
@@ -2007,7 +2176,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.8"),
+            ("Version:", "1.0.9"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
