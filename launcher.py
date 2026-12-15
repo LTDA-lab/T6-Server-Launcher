@@ -1634,7 +1634,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.5"),
+            ("Version:", "1.0.6"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("GitHub:", "https://github.com/LTDA-lab")
@@ -1709,11 +1709,26 @@ def abrir_about():
 
 
 # --- INTERFAZ GRÁFICA ---
+try:
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+        "LTDA.T6ServerLauncher.1"
+    )
+except Exception:
+    pass
+
 root = tk.Tk()
 root.title("T6 Server Launcher")
 root.geometry("670x540")
 root.configure(bg="#121212")
 root.resizable(False, False)
+
+ruta_icono = os.path.join(CARPETA_BASE, "icono.ico")
+if os.path.exists(ruta_icono):
+    try:
+        root.iconbitmap(ruta_icono)
+    except tk.TclError:
+        pass
+
 
 ocultar_vacios_var = tk.BooleanVar(
     master=root,
