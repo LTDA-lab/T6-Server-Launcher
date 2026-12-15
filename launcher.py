@@ -1634,10 +1634,10 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.6"),
+            ("Version:", "1.0.7"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
-            ("GitHub:", "https://github.com/LTDA-lab")
+            ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
         ]
 
         for etiqueta, valor in datos_about:
@@ -1662,14 +1662,14 @@ def abrir_about():
                     "Segoe UI",
                     8,
                     "underline"
-                    if etiqueta in ("Contact:", "GitHub:")
+                    if etiqueta in ("Contact:", "Updates:")
                     else "bold"
                 ),
                 bg="#252525",
                 fg=color,
                 cursor=(
                     "hand2"
-                    if etiqueta in ("Contact:", "GitHub:")
+                    if etiqueta in ("Contact:", "Updates:")
                     else "arrow"
                 ),
                 anchor="w"
@@ -1681,11 +1681,11 @@ def abrir_about():
                     "<Button-1>",
                     lambda _e, l=lbl: copiar_correo(l)
                 )
-            elif etiqueta == "GitHub:":
+            elif etiqueta == "Updates:":
                 lbl.bind(
                     "<Button-1>",
                     lambda _e: webbrowser.open(
-                        "https://github.com/LTDA-lab"
+                        "https://github.com/LTDA-lab/T6-Server-Launcher/releases"
                     )
                 )
 
