@@ -624,10 +624,27 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
 
 
 def obtener_datos_desde_plutonium():
-    url = f"{URL_API_PLUTONIUM}?_={int(time.time() // 10)}"
-    servidores = descargar_json_curl_paralelo(url, timeout_seg=10)
+    host_pluto = "plutonium" + ".pw"
+    host_render = "pluservers.onrender" + ".com"
+    urls_intento = [
+        URL_API_PLUTONIUM,
+        f"https://{host_render}/api/servers",
+        f"https://{host_pluto}/api/servers"
+    ]
+    servidores = None
+    for url in urls_intento:
+        try:
+            resp = descargar_json_curl_paralelo(url, timeout_seg=12)
+            if isinstance(resp, list) and len(resp) > 0:
+                servidores = resp
+                break
+        except Exception:
+            continue
+
     if not isinstance(servidores, list):
         raise ValueError("Respuesta inválida de la API de Plutonium")
+
+
 
     datos = {}
     for servidor in servidores:
@@ -1063,10 +1080,27 @@ def consultar_udp_directo(ip, puerto):
                     info[partes[indice].lower()] = partes[indice + 1]
 
             jugadores_reales = 0
+            lista_jugadores = []
             for linea in lineas[2:]:
-                campos = linea.strip().split()
+                linea_limpia = linea.strip()
+                if not linea_limpia:
+                    continue
+                campos = linea_limpia.split(None, 2)
                 if len(campos) >= 2 and campos[1] != "0":
                     jugadores_reales += 1
+                    try:
+                        ping_jug = int(campos[1])
+                    except ValueError:
+                        ping_jug = None
+                    nombre_bruto = campos[2] if len(campos) >= 3 else ""
+                    nombre_jug = (
+                        limpiar_colores(normalizar_nombre_cod(nombre_bruto.strip('"')))
+                        or f"Player {jugadores_reales}"
+                    )
+                    lista_jugadores.append((nombre_jug, ping_jug))
+
+            lista_jugadores.sort(key=lambda x: x[1] if x[1] is not None else 9999)
+
 
             mapa_raw = info.get("mapname", "").strip()
             modo_raw = (
@@ -1096,7 +1130,8 @@ def consultar_udp_directo(ip, puerto):
                 info.get("sv_maxclients", ""),
                 mapa,
                 modo,
-                nombre
+                nombre,
+                lista_jugadores
             )
         except (OSError, socket.timeout):
             pass
@@ -1107,9 +1142,10 @@ def consultar_udp_directo(ip, puerto):
             datos, _ = sock.recvfrom(2048)
             if datos:
                 ping = max(1, int((time.perf_counter() - inicio) * 1000))
-                return ping, None, "", "", "", ""
+                return ping, None, "", "", "", "", []
         except (OSError, socket.timeout):
             pass
+
 
         return None
     finally:
@@ -1171,7 +1207,8 @@ def actualizar_estado_udp():
                     max_udp,
                     mapa_udp,
                     modo_udp,
-                    nombre_udp
+                    nombre_udp,
+                    lista_udp
                 ) = udp
                 ping_txt = f"{ping} ms"
                 color_ping = color_para_ping(ping)
@@ -1180,12 +1217,16 @@ def actualizar_estado_udp():
                     servidor.get("nombre", "")
                 )
                 nombre_udp = normalizar_nombre_cod(nombre_udp)
-                if tiene_colores_cod(nombre_api):
-                    nombre = nombre_api
-                elif tiene_colores_cod(nombre_udp):
+                if tiene_colores_cod(nombre_udp):
                     nombre = nombre_udp
+                elif tiene_colores_cod(nombre_api):
+                    nombre = nombre_api
                 else:
                     nombre = nombre_udp or nombre_api
+
+                if lista_udp:
+                    jugadores_actuales = lista_udp
+
 
                 jugadores_final = (
                     len(jugadores_actuales)
@@ -1628,11 +1669,6 @@ def alternar_detalle_tarjeta(key):
     tarjeta["panel_detalle"].pack(fill="x", pady=(8, 0))
     tarjeta["btn_expandir"].config(text="⌃")
 
-    if (time.time() - ultimo_fetch_plutonium) >= 10.0:
-        threading.Thread(
-            target=tarea_refrescar_plutonium_rapido,
-            daemon=True
-        ).start()
 
 
 
@@ -2053,20 +2089,18 @@ def tarea_refrescar_plutonium_rapido():
             info_p = datos_plutonium_cache.get(res["key"])
             if info_p is not None:
                 res["lista_jugadores"] = info_p.get("jugadores", [])
+                nombre_p = info_p.get("nombre", "")
+                if nombre_p and (
+                    tiene_colores_cod(nombre_p)
+                    or not tiene_colores_cod(res.get("nombre", ""))
+                ):
+                    res["nombre"] = nombre_p
 
-        if tarjeta_expandida_key is not None:
-            tarjeta = tarjetas_activas.get(tarjeta_expandida_key)
-            if tarjeta and tarjeta.get("ultimo_resultado"):
-                res = dict(tarjeta["ultimo_resultado"])
-                res["lista_jugadores"] = (
-                    datos_plutonium_cache.get(
-                        tarjeta_expandida_key, {}
-                    ).get("jugadores", [])
-                )
-                tarjeta["ultimo_resultado"] = res
-                renderizar_detalle_tarjeta(tarjeta, res)
+        if ultimos_resultados:
+            sincronizar_interfaz(ultimos_resultados, forzar=True)
 
     root.after(0, aplicar_jugadores_frescos)
+
 
 
 
@@ -2086,11 +2120,12 @@ def refrescar_manual():
 def ciclo_auto_refresh():
     threading.Thread(target=actualizar_estado_udp, daemon=True).start()
 
-    if (time.time() - ultimo_fetch_plutonium) >= 15.0:
+    if (time.time() - ultimo_fetch_plutonium) >= 45.0:
         threading.Thread(
             target=tarea_refrescar_plutonium_rapido,
             daemon=True
         ).start()
+
 
     with lock_estado_api:
         debe_buscar = (time.time() - ultimo_fetch_api) >= 45.0
@@ -2207,7 +2242,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.1.0"),
+            ("Version:", "1.2.0"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
@@ -2517,9 +2552,15 @@ if PRIMERA_EJECUCION:
     mostrar_aviso_primera_ejecucion()
 
 threading.Thread(
+    target=tarea_refrescar_plutonium_rapido,
+    daemon=True
+).start()
+
+threading.Thread(
     target=tarea_descubrir_en_segundo_plano,
     daemon=True
 ).start()
 
 ciclo_auto_refresh()
+
 root.mainloop()
