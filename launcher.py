@@ -29,8 +29,11 @@ else:
 RUTA_CACHE = os.path.join(CARPETA_BASE, "servers_cache.json")
 RUTA_FAVORITOS = os.path.join(CARPETA_BASE, "servers_favorites.json")
 RUTA_CONFIG = os.path.join(CARPETA_BASE, "launcher_config.json")
-URL_API_PLUTONIUM = "https://codservers.pages.dev/plutonium-api/"
+HOST_CODSERVERS = "codservers.pages" + ".dev"
+URL_API_PLUTONIUM = f"https://{HOST_CODSERVERS}/plutonium-api/"
+URL_API_MASTER = f"https://{HOST_CODSERVERS}/master-api/"
 PRIMERA_EJECUCION = not os.path.exists(RUTA_CACHE)
+
 aviso_primera_ejecucion = None
 
 MAPAS = {
@@ -93,6 +96,10 @@ MODOS = {
 }
 
 tarjetas_activas = {}
+tarjeta_expandida_key = None
+datos_plutonium_cache = {}
+datos_master_cache = {}
+
 orden_actual_tabs = {"t6mp": [], "t6zm": []}
 servidores_descubiertos = []
 ultimos_resultados = []
@@ -571,6 +578,26 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
         jugadores = 0
         max_jugadores = "18"
 
+    loc_obj = servidor.get("location") or {}
+    if isinstance(loc_obj, dict):
+        pais_nombre = str(
+            loc_obj.get("countryName") or loc_obj.get("countryCode") or "Unknown"
+        ).strip()
+        ciudad_nombre = str(loc_obj.get("cityName") or "").strip()
+        if ciudad_nombre and pais_nombre != "Unknown":
+            pais_completo = f"{pais_nombre} ({ciudad_nombre})"
+        else:
+            pais_completo = pais_nombre or "Unknown"
+    else:
+        pais_completo = "Unknown"
+
+    webfront_directo = str(
+        servidor.get("webfront_url")
+        or servidor.get("webfrontUrl")
+        or servidor.get("webfront")
+        or ""
+    ).strip()
+
     return {
         "key": f"{ip}:{puerto}",
         "ip": ip,
@@ -581,17 +608,20 @@ def extraer_coincidencia_gameservers(servidor, busqueda_limpia=None):
         "mapa_api": MAPAS.get(mapa_raw, mapa_raw or "Unknown"),
         "modo_api": MODOS.get(modo_raw.lower(), modo_raw or "Unknown"),
         "jug_api": jugadores,
-        "max_api": max_jugadores
+        "max_api": max_jugadores,
+        "pais_api": pais_completo,
+        "webfront_api": webfront_directo
     }
 
 
-def obtener_nombres_desde_plutonium():
+
+def obtener_datos_desde_plutonium():
     url = f"{URL_API_PLUTONIUM}?_={int(time.time() // 20)}"
     servidores = descargar_json_curl_paralelo(url, timeout_seg=10)
     if not isinstance(servidores, list):
         raise ValueError("Respuesta inválida de la API de Plutonium")
 
-    nombres = {}
+    datos = {}
     for servidor in servidores:
         if not isinstance(servidor, dict):
             continue
@@ -606,11 +636,118 @@ def obtener_nombres_desde_plutonium():
         except (TypeError, ValueError):
             continue
 
-        nombre = normalizar_nombre_cod(servidor.get("hostname") or "")
-        if ip and puerto > 0 and nombre:
-            nombres[f"{ip}:{puerto}"] = nombre
+        if not ip or puerto <= 0:
+            continue
 
-    return nombres
+        nombre = normalizar_nombre_cod(servidor.get("hostname") or "")
+        jugadores_raw = servidor.get("players")
+        lista_jugadores = []
+        if isinstance(jugadores_raw, list):
+            for jug in jugadores_raw:
+                if not isinstance(jug, dict):
+                    continue
+                user = limpiar_colores(
+                    normalizar_nombre_cod(jug.get("username") or "Player")
+                ) or "Player"
+                try:
+                    ping_j = (
+                        int(jug.get("ping"))
+                        if jug.get("ping") is not None
+                        else None
+                    )
+                except (TypeError, ValueError):
+                    ping_j = None
+                lista_jugadores.append((user, ping_j))
+
+        lista_jugadores.sort(key=lambda x: x[1] if x[1] is not None else 9999)
+        datos[f"{ip}:{puerto}"] = {
+            "nombre": nombre,
+            "jugadores": lista_jugadores
+        }
+
+    return datos
+
+
+def obtener_webfronts_desde_master():
+    try:
+        data = descargar_json_curl_paralelo(URL_API_MASTER, timeout_seg=10)
+    except Exception:
+        return {}
+
+    if isinstance(data, list):
+        instancias = data
+    elif isinstance(data, dict):
+        instancias = (
+            data.get("instances")
+            or (
+                data.get("data", {}).get("instances")
+                if isinstance(data.get("data"), dict)
+                else []
+            )
+            or []
+        )
+    else:
+        return {}
+
+    por_clave = {}
+    candidatos_por_ip = {}
+
+    for inst in instancias:
+        if not isinstance(inst, dict):
+            continue
+        wf_inst = str(
+            inst.get("webfront_url")
+            or inst.get("webfrontUrl")
+            or inst.get("webfront")
+            or ""
+        ).strip()
+        ip_inst = str(
+            inst.get("ip_address") or inst.get("ipAddress") or ""
+        ).strip()
+
+        srvs = inst.get("servers")
+        if not isinstance(srvs, list):
+            continue
+
+        for srv in srvs:
+            if not isinstance(srv, dict):
+                continue
+            try:
+                puerto = int(srv.get("port", 0))
+            except (TypeError, ValueError):
+                continue
+            if puerto <= 0:
+                continue
+
+            wf_srv = str(
+                srv.get("webfront_url")
+                or srv.get("webfrontUrl")
+                or srv.get("webfront")
+                or srv.get("url")
+                or wf_inst
+            ).strip()
+
+            ips = {
+                str(x).strip()
+                for x in (
+                    srv.get("resolved_external_ip_address"),
+                    srv.get("ip"),
+                    ip_inst
+                )
+                if x and str(x).strip()
+            }
+            for ip in ips:
+                por_clave[f"{ip}:{puerto}"] = wf_srv
+                candidatos_por_ip.setdefault(ip, set()).add(wf_srv)
+
+    for ip, urls in candidatos_por_ip.items():
+        if len(urls) == 1:
+            unica = next(iter(urls))
+            if unica:
+                por_clave[f"ip:{ip}"] = unica
+
+    return por_clave
+
 
 
 def obtener_ping_guardado(key):
@@ -704,8 +841,20 @@ def convertir_cache_a_resultados(lista):
                 "jugadores": servidor.get("jug_api", 0),
                 "max_jug": servidor.get("max_api", "18"),
                 "ping_txt": ping_txt,
-                "color_ping": color_ping
+                "color_ping": color_ping,
+                "pais": servidor.get("pais_api", "Unknown"),
+                "webfront": (
+                    datos_master_cache.get(servidor["key"])
+                    or datos_master_cache.get(f"ip:{servidor['ip']}")
+                    or servidor.get("webfront_api", "")
+                ),
+                "lista_jugadores": (
+                    datos_plutonium_cache.get(servidor["key"], {}).get(
+                        "jugadores", []
+                    )
+                )
             })
+
         except (KeyError, TypeError):
             continue
 
@@ -836,18 +985,37 @@ def descargar_desde_gameservers_paralelo():
     if not barrido_completo:
         return
 
+    global datos_plutonium_cache, datos_master_cache
     lista_limpia = list(encontrados_totales.values())
     try:
-        nombres_plutonium = obtener_nombres_desde_plutonium()
+        datos_plutonium_cache = obtener_datos_desde_plutonium()
         for servidor in lista_limpia:
-            nombre_plutonium = nombres_plutonium.get(servidor["key"])
-            if nombre_plutonium and (
-                tiene_colores_cod(nombre_plutonium)
-                or not tiene_colores_cod(servidor.get("nombre", ""))
-            ):
-                servidor["nombre"] = nombre_plutonium
+            info_pluto = datos_plutonium_cache.get(servidor["key"])
+            if info_pluto:
+                nombre_pluto = info_pluto.get("nombre", "")
+                if nombre_pluto and (
+                    tiene_colores_cod(nombre_pluto)
+                    or not tiene_colores_cod(servidor.get("nombre", ""))
+                ):
+                    servidor["nombre"] = nombre_pluto
     except Exception:
         pass
+
+    try:
+        wf_map = obtener_webfronts_desde_master()
+        if wf_map:
+            datos_master_cache = wf_map
+        for servidor in lista_limpia:
+            wf = (
+                datos_master_cache.get(servidor["key"])
+                or datos_master_cache.get(f"ip:{servidor['ip']}")
+                or servidor.get("webfront_api", "")
+            )
+            if wf:
+                servidor["webfront_api"] = wf
+    except Exception:
+        pass
+
 
     with lock_servidores:
         servidores_descubiertos = lista_limpia
@@ -972,6 +1140,14 @@ def actualizar_estado_udp():
         def procesar(servidor):
             key = servidor["key"]
             udp = consultar_udp_directo(servidor["ip"], servidor["port"])
+            wf_actual = (
+                datos_master_cache.get(key)
+                or datos_master_cache.get(f"ip:{servidor['ip']}")
+                or servidor.get("webfront_api", "")
+            )
+            jugadores_actuales = (
+                datos_plutonium_cache.get(key, {}).get("jugadores", [])
+            )
 
             if udp is not None:
                 (
@@ -1013,7 +1189,10 @@ def actualizar_estado_udp():
                     ),
                     "max_jug": max_udp or servidor.get("max_api", "18"),
                     "ping_txt": ping_txt,
-                    "color_ping": color_ping
+                    "color_ping": color_ping,
+                    "pais": servidor.get("pais_api", "Unknown"),
+                    "webfront": wf_actual,
+                    "lista_jugadores": jugadores_actuales
                 }
 
             ping_guardado = obtener_ping_guardado(key)
@@ -1033,8 +1212,12 @@ def actualizar_estado_udp():
                 "jugadores": servidor.get("jug_api", 0),
                 "max_jug": servidor.get("max_api", "18"),
                 "ping_txt": ping_txt,
-                "color_ping": color_ping
+                "color_ping": color_ping,
+                "pais": servidor.get("pais_api", "Unknown"),
+                "webfront": wf_actual,
+                "lista_jugadores": jugadores_actuales
             }
+
 
         resultados = []
         cantidad_workers = min(64, len(copia))
@@ -1270,6 +1453,102 @@ def crear_contenedor_con_scroll(padre):
     return contenedor, contenido, canvas
 
 
+def renderizar_detalle_tarjeta(tarjeta, resultado):
+    tarjeta["lbl_pais"].config(
+        text=f"Country: {resultado.get('pais', 'Unknown')}"
+    )
+
+    wf_url = str(resultado.get("webfront", "")).strip()
+    if wf_url and not wf_url.startswith(("http://", "https://")):
+        wf_url = f"https://{wf_url}"
+
+    if wf_url.startswith(("http://", "https://")):
+        tarjeta["lbl_webfront"].config(
+            text=wf_url,
+            fg="#64b5f6",
+            font=("Segoe UI", 8, "underline"),
+            cursor="hand2"
+        )
+        tarjeta["lbl_webfront"].bind(
+            "<Button-1>",
+            lambda _e, u=wf_url: webbrowser.open(u)
+        )
+    else:
+        tarjeta["lbl_webfront"].config(
+            text="Not available from API",
+            fg="#777777",
+            font=("Segoe UI", 8),
+            cursor="arrow"
+        )
+        tarjeta["lbl_webfront"].unbind("<Button-1>")
+
+    for w in tarjeta["marco_jugadores"].winfo_children():
+        w.destroy()
+
+    jugadores_conectados = resultado.get("lista_jugadores", [])
+    if not jugadores_conectados:
+        tk.Label(
+            tarjeta["marco_jugadores"],
+            text="No players connected",
+            font=("Segoe UI", 8),
+            bg="#141414",
+            fg="#777777",
+            anchor="w"
+        ).pack(fill="x")
+    else:
+        for nombre_j, ping_j in jugadores_conectados:
+            fila_j = tk.Frame(tarjeta["marco_jugadores"], bg="#141414")
+            fila_j.pack(fill="x", pady=1)
+
+            tk.Label(
+                fila_j,
+                text=nombre_j,
+                font=("Segoe UI", 8),
+                bg="#141414",
+                fg="#e0e0e0",
+                anchor="w"
+            ).pack(side="left")
+
+            ping_txt = f"{ping_j} ms" if ping_j is not None else "—"
+            ping_col = (
+                color_para_ping(ping_j) if ping_j is not None else "#888888"
+            )
+            tk.Label(
+                fila_j,
+                text=ping_txt,
+                font=("Segoe UI", 8, "bold"),
+                bg="#141414",
+                fg=ping_col,
+                anchor="e"
+            ).pack(side="right")
+
+
+def alternar_detalle_tarjeta(key):
+    global tarjeta_expandida_key
+
+    tarjeta = tarjetas_activas.get(key)
+    if not tarjeta:
+        return
+
+    if tarjeta_expandida_key == key:
+        tarjeta_expandida_key = None
+        tarjeta["panel_detalle"].pack_forget()
+        tarjeta["btn_expandir"].config(text="⌄")
+        return
+
+    if tarjeta_expandida_key is not None:
+        anterior = tarjetas_activas.get(tarjeta_expandida_key)
+        if anterior:
+            anterior["panel_detalle"].pack_forget()
+            anterior["btn_expandir"].config(text="⌄")
+
+    tarjeta_expandida_key = key
+    if tarjeta.get("ultimo_resultado"):
+        renderizar_detalle_tarjeta(tarjeta, tarjeta["ultimo_resultado"])
+    tarjeta["panel_detalle"].pack(fill="x", pady=(8, 0))
+    tarjeta["btn_expandir"].config(text="⌃")
+
+
 def sincronizar_interfaz(resultados):
     global ultimos_resultados
 
@@ -1315,7 +1594,27 @@ def sincronizar_interfaz(resultados):
                 padx=14,
                 pady=10
             )
-            info_frame = tk.Frame(frame, bg="#1e1e1e")
+
+            fila_superior = tk.Frame(frame, bg="#1e1e1e")
+            fila_superior.pack(fill="x")
+
+            btn_expandir = tk.Button(
+                fila_superior,
+                text="⌃" if tarjeta_expandida_key == key else "⌄",
+                font=("Segoe UI", 11, "bold"),
+                bg="#1e1e1e",
+                fg="#cccccc",
+                activebackground="#1e1e1e",
+                activeforeground="#ffffff",
+                bd=0,
+                highlightthickness=0,
+                takefocus=False,
+                cursor="hand2",
+                command=lambda k=key: alternar_detalle_tarjeta(k)
+            )
+            btn_expandir.pack(side="left", padx=(0, 8))
+
+            info_frame = tk.Frame(fila_superior, bg="#1e1e1e")
 
             lbl_nombre = tk.Text(
                 info_frame,
@@ -1347,7 +1646,7 @@ def sincronizar_interfaz(resultados):
             )
             lbl_info.pack(fill="x", pady=(3, 0))
 
-            derecha = tk.Frame(frame, bg="#1e1e1e")
+            derecha = tk.Frame(fila_superior, bg="#1e1e1e")
             derecha.pack(side="right")
             info_frame.pack(side="left", fill="both", expand=True)
 
@@ -1376,7 +1675,6 @@ def sincronizar_interfaz(resultados):
                 width=7
             )
             lbl_ping.pack(side="left", padx=(0, 10))
-
             datos_servidor = {
                 "ip": resultado["ip"],
                 "port": resultado["port"],
@@ -1417,14 +1715,82 @@ def sincronizar_interfaz(resultados):
                 command=lambda k=key: alternar_favorito(k)
             )
 
+            panel_detalle = tk.Frame(
+                frame,
+                bg="#181818",
+                bd=1,
+                relief="solid",
+                padx=10,
+                pady=8
+            )
+
+            lbl_pais = tk.Label(
+                panel_detalle,
+                text="Country: Unknown",
+                font=("Segoe UI", 8),
+                bg="#181818",
+                fg="#cccccc",
+                anchor="w"
+            )
+            lbl_pais.pack(fill="x", pady=1)
+
+            fila_wf = tk.Frame(panel_detalle, bg="#181818")
+            fila_wf.pack(fill="x", pady=1)
+
+            tk.Label(
+                fila_wf,
+                text="Webfront: ",
+                font=("Segoe UI", 8),
+                bg="#181818",
+                fg="#cccccc"
+            ).pack(side="left")
+
+            lbl_webfront = tk.Label(
+                fila_wf,
+                text="Not available from API",
+                font=("Segoe UI", 8),
+                bg="#181818",
+                fg="#777777",
+                anchor="w"
+            )
+            lbl_webfront.pack(side="left")
+
+            tk.Label(
+                panel_detalle,
+                text="Connected players:",
+                font=("Segoe UI", 8, "bold"),
+                bg="#181818",
+                fg="#bbbbbb",
+                anchor="w"
+            ).pack(fill="x", pady=(6, 2))
+
+            marco_jugadores = tk.Frame(
+                panel_detalle,
+                bg="#141414",
+                padx=8,
+                pady=5
+            )
+            marco_jugadores.pack(fill="x")
+
+            if tarjeta_expandida_key == key:
+                panel_detalle.pack(fill="x", pady=(8, 0))
+
             tarjetas_activas[key] = {
                 "frame": frame,
+                "fila_superior": fila_superior,
+                "btn_expandir": btn_expandir,
+                "panel_detalle": panel_detalle,
+                "lbl_pais": lbl_pais,
+                "lbl_webfront": lbl_webfront,
+                "marco_jugadores": marco_jugadores,
                 "lbl_nombre": lbl_nombre,
                 "lbl_info": lbl_info,
                 "lbl_ping": lbl_ping,
                 "estrella": estrella_servidor,
                 "fondos": (
                     frame,
+                    fila_superior,
+                    btn_expandir,
                     info_frame,
                     lbl_nombre,
                     lbl_info,
@@ -1434,10 +1800,12 @@ def sincronizar_interfaz(resultados):
                     marco_boton
                 ),
                 "datos": datos_servidor,
-                "nombre_raw": None
+                "nombre_raw": None,
+                "ultimo_resultado": None
             }
 
         tarjeta = tarjetas_activas[key]
+        tarjeta["ultimo_resultado"] = resultado
         tarjeta["datos"]["ip"] = resultado["ip"]
         tarjeta["datos"]["port"] = resultado["port"]
         tarjeta["datos"]["modo_juego"] = resultado["modo_juego"]
@@ -1464,6 +1832,7 @@ def sincronizar_interfaz(resultados):
         for widget in tarjeta["fondos"]:
             widget.config(bg=color_fondo)
         tarjeta["estrella"].config(activebackground=color_fondo)
+        tarjeta["btn_expandir"].config(activebackground=color_fondo)
         tarjeta["lbl_ping"].config(
             text=resultado["ping_txt"],
             fg=resultado["color_ping"]
@@ -1472,6 +1841,9 @@ def sincronizar_interfaz(resultados):
             fg="#ffd56a" if key in favoritos else "#777777",
             activeforeground="#ffe3a0"
         )
+
+        if tarjeta_expandida_key == key:
+            renderizar_detalle_tarjeta(tarjeta, resultado)
 
     for modo in ("t6mp", "t6zm"):
         grupo = [
@@ -1493,6 +1865,7 @@ def sincronizar_interfaz(resultados):
                     tarjeta["frame"].pack(fill="x", padx=4, pady=6)
 
     actualizar_insignia_favoritos()
+
 
 
 def cambiar_filtro_vacios():
@@ -1634,7 +2007,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.0.7"),
+            ("Version:", "1.0.8"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
