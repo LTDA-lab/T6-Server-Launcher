@@ -1617,31 +1617,54 @@ def renderizar_detalle_tarjeta(tarjeta, resultado):
             anchor="w"
         ).pack(fill="x")
     else:
-        for nombre_j, ping_j in jugadores_conectados:
-            fila_j = tk.Frame(tarjeta["marco_jugadores"], bg="#141414")
-            fila_j.pack(fill="x", pady=1)
+        columnas = 4
+        for col in range(columnas):
+            tarjeta["marco_jugadores"].columnconfigure(
+                col, weight=1, uniform="jug_col"
+            )
+
+        for idx, (nombre_j, ping_j) in enumerate(jugadores_conectados):
+            fila_idx = idx // columnas
+            col_idx = idx % columnas
+
+            celda_j = tk.Frame(
+                tarjeta["marco_jugadores"],
+                bg="#1b1f22",
+                highlightbackground="#2c3338",
+                highlightthickness=1,
+                padx=8,
+                pady=4
+            )
+            celda_j.grid(
+                row=fila_idx,
+                column=col_idx,
+                sticky="ew",
+                padx=3,
+                pady=3
+            )
 
             tk.Label(
-                fila_j,
+                celda_j,
                 text=nombre_j,
                 font=("Segoe UI", 8),
-                bg="#141414",
+                bg="#1b1f22",
                 fg="#e0e0e0",
                 anchor="w"
-            ).pack(side="left")
+            ).pack(side="left", fill="x", expand=True)
 
             ping_txt = f"{ping_j} ms" if ping_j is not None else "—"
             ping_col = (
                 color_para_ping(ping_j) if ping_j is not None else "#888888"
             )
             tk.Label(
-                fila_j,
+                celda_j,
                 text=ping_txt,
                 font=("Segoe UI", 8, "bold"),
-                bg="#141414",
+                bg="#1b1f22",
                 fg=ping_col,
                 anchor="e"
-            ).pack(side="right")
+            ).pack(side="right", padx=(6, 0))
+
 
 
 def alternar_detalle_tarjeta(key):
@@ -2242,7 +2265,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.2.0"),
+            ("Version:", "1.3.0"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
