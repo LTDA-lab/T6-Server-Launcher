@@ -28,3 +28,7 @@ The application source code is available in this repository.
 - Windows
 - Plutonium
 
+## VirusTotal Scan (0 detections)
+
+https://www.virustotal.com/gui/file/64f697b4e161fa1650069ad6016bea633bac0372be58a7d9840372d3e60bcbd6
+
