@@ -1,4 +1,4 @@
-import tkinter as tk
+﻿import tkinter as tk
 from tkinter import ttk
 import os
 import sys
@@ -146,7 +146,7 @@ def configurar_estilo_pestanas(style, nombre, color_fondo):
     )
     style.configure(
         f"{nombre}.TNotebook.Tab",
-        background="#2a2a2a",
+        background="#1d1d1d",
         foreground="#bbbbbb",
         padding=[12, 5],
         font=("Segoe UI", 8, "bold")
@@ -155,7 +155,7 @@ def configurar_estilo_pestanas(style, nombre, color_fondo):
         f"{nombre}.TNotebook.Tab",
         background=[
             ("selected", "#e65100"),
-            ("active", "#333333")
+            ("active", "#252525")
         ],
         foreground=[
             ("selected", "#ffffff"),
@@ -817,9 +817,9 @@ def color_para_ocupacion(jugadores, max_jugadores):
     paso = min(max_jugadores, (jugadores // 3) * 3)
     punto_amarillo = max(3, max_jugadores // 2)
 
-    verde = (35, 77, 45)
-    amarillo = (91, 75, 31)
-    rojo = (90, 41, 41)
+    verde = (22, 48, 28)
+    amarillo = (58, 48, 20)
+    rojo = (58, 25, 25)
 
     if jugadores == max_jugadores:
         rgb = rojo
@@ -1409,7 +1409,7 @@ def mostrar_aviso_primera_ejecucion():
     ventana = tk.Toplevel(root)
     aviso_primera_ejecucion = ventana
     ventana.title("First startup")
-    ventana.configure(bg="#1e1e1e")
+    ventana.configure(bg="#131313")
     ventana.resizable(False, False)
     ventana.transient(root)
 
@@ -1420,7 +1420,7 @@ def mostrar_aviso_primera_ejecucion():
     ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
 
     estilo = ttk.Style(ventana)
-    configurar_estilo_pestanas(estilo, "FirstRun", "#1e1e1e")
+    configurar_estilo_pestanas(estilo, "FirstRun", "#131313")
     pestanas = ttk.Notebook(ventana, style="FirstRun.TNotebook")
     pestanas.pack(fill="both", expand=True, padx=12, pady=(12, 6))
 
@@ -1442,13 +1442,13 @@ def mostrar_aviso_primera_ejecucion():
     }
 
     for idioma in ("ES", "EN", "BR"):
-        pagina = tk.Frame(pestanas, bg="#1e1e1e")
+        pagina = tk.Frame(pestanas, bg="#131313")
         pestanas.add(pagina, text=idioma)
         tk.Label(
             pagina,
             text=mensajes[idioma],
             font=("Segoe UI", 9),
-            bg="#1e1e1e",
+            bg="#131313",
             fg="#dddddd",
             justify="center",
             anchor="center",
@@ -1459,7 +1459,7 @@ def mostrar_aviso_primera_ejecucion():
         ventana,
         text="Close",
         font=("Segoe UI", 9, "bold"),
-        bg="#333333",
+        bg="#252525",
         fg="white",
         activebackground="#444444",
         activeforeground="white",
@@ -1475,10 +1475,10 @@ def mostrar_aviso_primera_ejecucion():
 
 
 def crear_contenedor_con_scroll(padre):
-    contenedor = tk.Frame(padre, bg="#121212")
+    contenedor = tk.Frame(padre, bg="#090909")
     canvas = tk.Canvas(
         contenedor,
-        bg="#121212",
+        bg="#090909",
         highlightthickness=0,
         bd=0
     )
@@ -1487,7 +1487,7 @@ def crear_contenedor_con_scroll(padre):
         orient="vertical",
         command=canvas.yview
     )
-    contenido = tk.Frame(canvas, bg="#121212")
+    contenido = tk.Frame(canvas, bg="#090909")
     ventana_canvas = canvas.create_window(
         (0, 0),
         window=contenido,
@@ -1576,11 +1576,27 @@ def normalizar_url_webfront(url_raw):
 
 
 def renderizar_detalle_tarjeta(tarjeta, resultado):
+    pais_actual = resultado.get("pais", "Unknown")
+    wf_raw = resultado.get("webfront", "")
+    jugadores_conectados = resultado.get("lista_jugadores", [])
+    cantidad_udp = int(resultado.get("jugadores", 0) or 0)
+
+    firma_detalle = (
+        pais_actual,
+        wf_raw,
+        tuple(jugadores_conectados),
+        cantidad_udp > 0
+    )
+    if tarjeta.get("cache_detalle") == firma_detalle:
+        return
+    tarjeta["cache_detalle"] = firma_detalle
+
     tarjeta["lbl_pais"].config(
-        text=f"Country: {resultado.get('pais', 'Unknown')}"
+        text=f"Country: {pais_actual}"
     )
 
-    wf_url = normalizar_url_webfront(resultado.get("webfront", ""))
+    wf_url = normalizar_url_webfront(wf_raw)
+
 
 
     if wf_url.startswith(("http://", "https://")):
@@ -1612,7 +1628,7 @@ def renderizar_detalle_tarjeta(tarjeta, resultado):
             tarjeta["marco_jugadores"],
             text="No players connected",
             font=("Segoe UI", 8),
-            bg="#141414",
+            bg="#0b0b0b",
             fg="#777777",
             anchor="w"
         ).pack(fill="x")
@@ -1629,12 +1645,13 @@ def renderizar_detalle_tarjeta(tarjeta, resultado):
 
             celda_j = tk.Frame(
                 tarjeta["marco_jugadores"],
-                bg="#1b1f22",
-                highlightbackground="#2c3338",
+                bg="#181818",
+                highlightbackground="#252525",
                 highlightthickness=1,
                 padx=8,
                 pady=4
             )
+
             celda_j.grid(
                 row=fila_idx,
                 column=col_idx,
@@ -1642,15 +1659,6 @@ def renderizar_detalle_tarjeta(tarjeta, resultado):
                 padx=3,
                 pady=3
             )
-
-            tk.Label(
-                celda_j,
-                text=nombre_j,
-                font=("Segoe UI", 8),
-                bg="#1b1f22",
-                fg="#e0e0e0",
-                anchor="w"
-            ).pack(side="left", fill="x", expand=True)
 
             ping_txt = f"{ping_j} ms" if ping_j is not None else "—"
             ping_col = (
@@ -1660,12 +1668,22 @@ def renderizar_detalle_tarjeta(tarjeta, resultado):
                 celda_j,
                 text=ping_txt,
                 font=("Segoe UI", 8, "bold"),
-                bg="#1b1f22",
+                bg="#181818",
                 fg=ping_col,
                 anchor="e"
-            ).pack(side="right", padx=(6, 0))
+            ).pack(side="right", padx=(4, 0))
 
-
+            nombre_corto = (
+                nombre_j[:11] + "…" if len(nombre_j) > 12 else nombre_j
+            )
+            tk.Label(
+                celda_j,
+                text=nombre_corto,
+                font=("Segoe UI", 8),
+                bg="#181818",
+                fg="#e0e0e0",
+                anchor="w"
+            ).pack(side="left", fill="x", expand=True)
 
 def alternar_detalle_tarjeta(key):
     global tarjeta_expandida_key
@@ -1687,10 +1705,12 @@ def alternar_detalle_tarjeta(key):
             anterior["btn_expandir"].config(text="⌄")
 
     tarjeta_expandida_key = key
+    tarjeta["btn_expandir"].config(text="⌃")
     if tarjeta.get("ultimo_resultado"):
         renderizar_detalle_tarjeta(tarjeta, tarjeta["ultimo_resultado"])
     tarjeta["panel_detalle"].pack(fill="x", pady=(8, 0))
-    tarjeta["btn_expandir"].config(text="⌃")
+    tarjeta["panel_detalle"].update_idletasks()
+
 
 
 
@@ -1753,23 +1773,23 @@ def sincronizar_interfaz(resultados, forzar=False):
 
             frame = tk.Frame(
                 contenedor,
-                bg="#1e1e1e",
+                bg="#131313",
                 bd=1,
                 relief="solid",
                 padx=14,
                 pady=10
             )
 
-            fila_superior = tk.Frame(frame, bg="#1e1e1e")
+            fila_superior = tk.Frame(frame, bg="#131313")
             fila_superior.pack(fill="x")
 
             btn_expandir = tk.Button(
                 fila_superior,
                 text="⌃" if tarjeta_expandida_key == key else "⌄",
                 font=("Segoe UI", 11, "bold"),
-                bg="#1e1e1e",
+                bg="#131313",
                 fg="#cccccc",
-                activebackground="#1e1e1e",
+                activebackground="#131313",
                 activeforeground="#ffffff",
                 bd=0,
                 highlightthickness=0,
@@ -1779,14 +1799,14 @@ def sincronizar_interfaz(resultados, forzar=False):
             )
             btn_expandir.pack(side="left", padx=(0, 8))
 
-            info_frame = tk.Frame(fila_superior, bg="#1e1e1e")
+            info_frame = tk.Frame(fila_superior, bg="#131313")
 
             lbl_nombre = tk.Text(
                 info_frame,
                 height=1,
                 wrap="none",
                 font=("Segoe UI", 11, "bold"),
-                bg="#1e1e1e",
+                bg="#131313",
                 bd=0,
                 padx=0,
                 pady=0,
@@ -1805,13 +1825,13 @@ def sincronizar_interfaz(resultados, forzar=False):
                 info_frame,
                 text="",
                 font=("Segoe UI", 9),
-                bg="#1e1e1e",
+                bg="#131313",
                 fg="#dddddd",
                 anchor="w"
             )
             lbl_info.pack(fill="x", pady=(3, 0))
 
-            derecha = tk.Frame(fila_superior, bg="#1e1e1e")
+            derecha = tk.Frame(fila_superior, bg="#131313")
             derecha.pack(side="right")
             info_frame.pack(side="left", fill="both", expand=True)
 
@@ -1820,9 +1840,9 @@ def sincronizar_interfaz(resultados, forzar=False):
                 text="★",
                 font=("Segoe UI Symbol", 15, "bold"),
                 width=2,
-                bg="#1e1e1e",
+                bg="#131313",
                 fg="#777777",
-                activebackground="#1e1e1e",
+                activebackground="#131313",
                 activeforeground="#ffe3a0",
                 bd=0,
                 highlightthickness=0,
@@ -1835,7 +1855,7 @@ def sincronizar_interfaz(resultados, forzar=False):
                 derecha,
                 text="",
                 font=("Segoe UI", 9, "bold"),
-                bg="#1e1e1e",
+                bg="#131313",
                 fg="#4caf50",
                 width=7
             )
@@ -1848,7 +1868,7 @@ def sincronizar_interfaz(resultados, forzar=False):
 
             marco_boton = tk.Frame(
                 derecha,
-                bg="#1e1e1e",
+                bg="#131313",
                 width=85,
                 height=38
             )
@@ -1884,7 +1904,7 @@ def sincronizar_interfaz(resultados, forzar=False):
 
             panel_detalle = tk.Frame(
                 frame,
-                bg="#181818",
+                bg="#0e0e0e",
                 bd=1,
                 relief="solid",
                 padx=10,
@@ -1895,20 +1915,20 @@ def sincronizar_interfaz(resultados, forzar=False):
                 panel_detalle,
                 text="Country: Unknown",
                 font=("Segoe UI", 8),
-                bg="#181818",
+                bg="#0e0e0e",
                 fg="#cccccc",
                 anchor="w"
             )
             lbl_pais.pack(fill="x", pady=1)
 
-            fila_wf = tk.Frame(panel_detalle, bg="#181818")
+            fila_wf = tk.Frame(panel_detalle, bg="#0e0e0e")
             fila_wf.pack(fill="x", pady=1)
 
             tk.Label(
                 fila_wf,
                 text="Webfront: ",
                 font=("Segoe UI", 8),
-                bg="#181818",
+                bg="#0e0e0e",
                 fg="#cccccc"
             ).pack(side="left")
 
@@ -1916,7 +1936,7 @@ def sincronizar_interfaz(resultados, forzar=False):
                 fila_wf,
                 text="Not available from API",
                 font=("Segoe UI", 8),
-                bg="#181818",
+                bg="#0e0e0e",
                 fg="#777777",
                 anchor="w"
             )
@@ -1926,14 +1946,14 @@ def sincronizar_interfaz(resultados, forzar=False):
                 panel_detalle,
                 text="Connected players:",
                 font=("Segoe UI", 8, "bold"),
-                bg="#181818",
+                bg="#0e0e0e",
                 fg="#bbbbbb",
                 anchor="w"
             ).pack(fill="x", pady=(6, 2))
 
             marco_jugadores = tk.Frame(
                 panel_detalle,
-                bg="#141414",
+                bg="#0b0b0b",
                 padx=8,
                 pady=5
             )
@@ -2167,7 +2187,7 @@ def ciclo_auto_refresh():
 def abrir_about():
     ventana = tk.Toplevel(root)
     ventana.title("About")
-    ventana.configure(bg="#1e1e1e")
+    ventana.configure(bg="#131313")
     ventana.resizable(False, False)
     ventana.transient(root)
     ventana.grab_set()
@@ -2179,7 +2199,7 @@ def abrir_about():
     ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
 
     estilo = ttk.Style(ventana)
-    configurar_estilo_pestanas(estilo, "About", "#1e1e1e")
+    configurar_estilo_pestanas(estilo, "About", "#131313")
     notebook_about = ttk.Notebook(ventana, style="About.TNotebook")
     notebook_about.pack(fill="both", expand=True, padx=12, pady=(12, 8))
 
@@ -2232,14 +2252,14 @@ def abrir_about():
             pass
 
     for idioma in ("ES", "EN", "BR"):
-        pagina = tk.Frame(notebook_about, bg="#1e1e1e")
+        pagina = tk.Frame(notebook_about, bg="#131313")
         notebook_about.add(pagina, text=idioma)
 
         tk.Label(
             pagina,
             text="T6 Server Launcher",
             font=("Segoe UI", 10, "bold"),
-            bg="#1e1e1e",
+            bg="#131313",
             fg="#ffffff"
         ).pack(anchor="w", padx=14, pady=(12, 8))
 
@@ -2247,7 +2267,7 @@ def abrir_about():
             pagina,
             text=descripciones[idioma],
             font=("Segoe UI", 9),
-            bg="#1e1e1e",
+            bg="#131313",
             fg="#cccccc",
             justify="left",
             anchor="nw",
@@ -2256,7 +2276,7 @@ def abrir_about():
 
         card = tk.Frame(
             pagina,
-            bg="#252525",
+            bg="#181818",
             bd=1,
             relief="solid",
             padx=12,
@@ -2265,21 +2285,21 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.3.0"),
+            ("Version:", "1.4.0"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
         ]
 
         for etiqueta, valor in datos_about:
-            fila = tk.Frame(card, bg="#252525")
+            fila = tk.Frame(card, bg="#181818")
             fila.pack(fill="x", pady=1)
 
             tk.Label(
                 fila,
                 text=etiqueta,
                 font=("Segoe UI", 8, "bold"),
-                bg="#252525",
+                bg="#181818",
                 fg="#aaaaaa",
                 width=11,
                 anchor="w"
@@ -2296,7 +2316,7 @@ def abrir_about():
                     if etiqueta in ("Contact:", "Updates:")
                     else "bold"
                 ),
-                bg="#252525",
+                bg="#181818",
                 fg=color,
                 cursor=(
                     "hand2"
@@ -2324,7 +2344,7 @@ def abrir_about():
         ventana,
         text="Close",
         font=("Segoe UI", 9, "bold"),
-        bg="#333333",
+        bg="#252525",
         fg="white",
         activebackground="#444444",
         activeforeground="white",
@@ -2350,7 +2370,7 @@ except Exception:
 root = tk.Tk()
 root.title("T6 Server Launcher")
 root.geometry("670x540")
-root.configure(bg="#121212")
+root.configure(bg="#090909")
 root.resizable(False, False)
 
 ruta_icono = os.path.join(CARPETA_BASE, "icono.ico")
@@ -2369,19 +2389,19 @@ busqueda_var = tk.StringVar(master=root)
 
 style = ttk.Style()
 style.theme_use("default")
-configurar_estilo_pestanas(style, "Main", "#121212")
+configurar_estilo_pestanas(style, "Main", "#090909")
 
-header = tk.Frame(root, bg="#121212")
+header = tk.Frame(root, bg="#090909")
 header.pack(fill="x", padx=20, pady=(15, 8))
 
-titulo_frame = tk.Frame(header, bg="#121212")
+titulo_frame = tk.Frame(header, bg="#090909")
 titulo_frame.pack(side="left")
 
 tk.Label(
     titulo_frame,
     text="T6 ",
     font=("Segoe UI", 14, "bold"),
-    bg="#121212",
+    bg="#090909",
     fg="#4caf50"
 ).pack(side="left")
 
@@ -2389,7 +2409,7 @@ tk.Label(
     titulo_frame,
     text="Server Launcher",
     font=("Segoe UI", 14, "bold"),
-    bg="#121212",
+    bg="#090909",
     fg="#ffffff"
 ).pack(side="left")
 
@@ -2397,9 +2417,9 @@ btn_refresh = tk.Button(
     header,
     text="↻ Refresh",
     font=("Segoe UI", 9, "bold"),
-    bg="#2a2a2a",
+    bg="#1d1d1d",
     fg="#ffffff",
-    activebackground="#3a3a3a",
+    activebackground="#2c2c2c",
     activeforeground="#ffffff",
     bd=0,
     highlightthickness=0,
@@ -2414,7 +2434,7 @@ lbl_estado = tk.Label(
     header,
     text="Searching servers...",
     font=("Segoe UI", 9),
-    bg="#121212",
+    bg="#090909",
     fg="#ffb74d"
 )
 lbl_estado.pack(side="right", padx=(0, 8))
@@ -2423,9 +2443,9 @@ btn_about = tk.Button(
     header,
     text="About",
     font=("Segoe UI", 8, "bold"),
-    bg="#242424",
+    bg="#181818",
     fg="#aaaaaa",
-    activebackground="#333333",
+    activebackground="#252525",
     activeforeground="#ffffff",
     bd=0,
     highlightthickness=0,
@@ -2442,11 +2462,11 @@ chk_ocultar_vacios = tk.Checkbutton(
     variable=ocultar_vacios_var,
     command=cambiar_filtro_vacios,
     font=("Segoe UI", 8),
-    bg="#121212",
+    bg="#090909",
     fg="#aaaaaa",
-    activebackground="#121212",
+    activebackground="#090909",
     activeforeground="#ffffff",
-    selectcolor="#242424",
+    selectcolor="#181818",
     bd=0,
     highlightthickness=0,
     padx=2,
@@ -2455,21 +2475,21 @@ chk_ocultar_vacios = tk.Checkbutton(
 )
 chk_ocultar_vacios.pack(side="right", padx=(0, 7))
 
-barra_filtros = tk.Frame(root, bg="#121212")
+barra_filtros = tk.Frame(root, bg="#090909")
 barra_filtros.pack(fill="x", padx=20, pady=(8, 0))
 
-grupo_busqueda_favoritos = tk.Frame(barra_filtros, bg="#121212")
+grupo_busqueda_favoritos = tk.Frame(barra_filtros, bg="#090909")
 grupo_busqueda_favoritos.pack(side="right", anchor="e", pady=(5, 0))
 
 tk.Label(
     grupo_busqueda_favoritos,
     text="Search:",
     font=("Segoe UI", 9, "bold"),
-    bg="#121212",
+    bg="#090909",
     fg="#bbbbbb"
 ).pack(side="left", padx=(0, 7))
 
-campo_busqueda = tk.Frame(grupo_busqueda_favoritos, bg="#242424")
+campo_busqueda = tk.Frame(grupo_busqueda_favoritos, bg="#181818")
 campo_busqueda.pack(side="left")
 
 entrada_busqueda = tk.Entry(
@@ -2477,7 +2497,7 @@ entrada_busqueda = tk.Entry(
     textvariable=busqueda_var,
     font=("Segoe UI", 9),
     width=28,
-    bg="#242424",
+    bg="#181818",
     fg="#ffffff",
     insertbackground="#ffffff",
     relief="flat",
@@ -2489,9 +2509,9 @@ boton_limpiar_busqueda = tk.Button(
     campo_busqueda,
     text="×",
     font=("Segoe UI", 13, "bold"),
-    bg="#242424",
+    bg="#181818",
     fg="#aaaaaa",
-    activebackground="#333333",
+    activebackground="#252525",
     activeforeground="#ffffff",
     bd=0,
     highlightthickness=0,
@@ -2506,7 +2526,7 @@ busqueda_var.trace_add("write", cambiar_busqueda)
 
 contenedor_boton_favoritos = tk.Frame(
     grupo_busqueda_favoritos,
-    bg="#242424",
+    bg="#181818",
     width=38
 )
 contenedor_boton_favoritos.pack(side="left", fill="y", padx=(8, 0))
@@ -2516,9 +2536,9 @@ boton_favoritos = tk.Button(
     contenedor_boton_favoritos,
     text="★",
     font=("Segoe UI", 14, "bold"),
-    bg="#242424",
+    bg="#181818",
     fg="#dddddd",
-    activebackground="#333333",
+    activebackground="#252525",
     activeforeground="#ffe3a0",
     bd=0,
     highlightthickness=0,
@@ -2587,3 +2607,8 @@ threading.Thread(
 ciclo_auto_refresh()
 
 root.mainloop()
+
+
+
+
+
