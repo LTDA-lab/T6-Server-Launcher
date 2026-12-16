@@ -122,6 +122,8 @@ buscando_plutonium = False
 ultimo_fetch_api = 0.0
 ultimo_fetch_plutonium = 0.0
 
+
+
 ocultar_vacios_var = None
 estado_ping_cache = {}
 
@@ -154,7 +156,7 @@ def configurar_estilo_pestanas(style, nombre, color_fondo):
     style.map(
         f"{nombre}.TNotebook.Tab",
         background=[
-            ("selected", "#e65100"),
+            ("selected", "#0078d7"),
             ("active", "#252525")
         ],
         foreground=[
@@ -162,6 +164,7 @@ def configurar_estilo_pestanas(style, nombre, color_fondo):
             ("active", "#ffffff")
         ]
     )
+
     style.layout(
         f"{nombre}.TNotebook.Tab",
         [
@@ -483,13 +486,14 @@ def conectar_servidor(datos_srv, boton):
         try:
             if boton.winfo_exists():
                 boton.config(
-                    text="CONNECT",
-                    bg="#e65100",
-                    activebackground="#ff6d00"
+                    text="JOIN",
+                    bg="#0078d7",
+                    activebackground="#198ae6"
                 )
                 boton._temporizador_reset = None
         except tk.TclError:
             pass
+
 
     boton._temporizador_reset = root.after(2500, restaurar_boton)
 
@@ -805,41 +809,54 @@ def color_para_ping(ping):
 
 def color_para_ocupacion(jugadores, max_jugadores):
     try:
-        jugadores = max(0, int(jugadores))
-        max_jugadores = int(max_jugadores)
+        capacidad = int(max_jugadores)
+        actual = int(jugadores)
     except (TypeError, ValueError):
-        return "#234d2d"
+        return "#6b7280"
 
-    if max_jugadores <= 0:
-        return "#234d2d"
+    if capacidad <= 0 or actual <= 0:
+        return "#6b7280"
 
-    jugadores = min(jugadores, max_jugadores)
-    paso = min(max_jugadores, (jugadores // 3) * 3)
-    punto_amarillo = max(3, max_jugadores // 2)
+    ocupacion = max(0.0, min(1.0, actual / capacidad))
+    verde = (34, 197, 94)
+    amarillo = (234, 179, 8)
+    rojo = (239, 68, 68)
 
-    verde = (22, 48, 28)
-    amarillo = (58, 48, 20)
-    rojo = (58, 25, 25)
-
-    if jugadores == max_jugadores:
-        rgb = rojo
-    elif paso <= punto_amarillo:
-        porcentaje = paso / punto_amarillo
+    if ocupacion <= 0.5:
         inicio, fin = verde, amarillo
-        rgb = tuple(
-            round(a + (b - a) * porcentaje)
-            for a, b in zip(inicio, fin)
-        )
+        progreso = ocupacion / 0.5
     else:
-        porcentaje = (paso - punto_amarillo) / (
-            max_jugadores - punto_amarillo
-        )
-        rgb = tuple(
-            round(a + (b - a) * porcentaje)
-            for a, b in zip(amarillo, rojo)
-        )
+        inicio, fin = amarillo, rojo
+        progreso = (ocupacion - 0.5) / 0.5
 
+    rgb = tuple(
+        round(a + (b - a) * progreso)
+        for a, b in zip(inicio, fin)
+    )
     return "#{:02x}{:02x}{:02x}".format(*rgb)
+
+
+def dibujar_barra_jugadores(canvas, jugadores, max_jugadores, color_barra):
+    canvas.delete("all")
+    ancho, alto = 30, 5
+
+
+    canvas.create_rectangle(0, 0, ancho, alto, fill="#2b2b2e", outline="")
+
+    try:
+        actual = max(0, int(jugadores))
+        capacidad = int(max_jugadores)
+    except (TypeError, ValueError):
+        return
+
+    if capacidad <= 0 or actual <= 0:
+        return
+
+    llenado = min(ancho, round((actual / capacidad) * ancho))
+    if llenado > 0:
+        canvas.create_rectangle(0, 0, llenado, alto, fill=color_barra, outline="")
+
+
 
 def convertir_cache_a_resultados(lista):
     resultados = []
@@ -1400,6 +1417,17 @@ def cerrar_aviso_primera_ejecucion():
         aviso_primera_ejecucion = None
 
 
+RUTA_ICONO = os.path.join(CARPETA_BASE, "icono.ico")
+
+
+def aplicar_icono(ventana):
+    if os.path.exists(RUTA_ICONO):
+        try:
+            ventana.iconbitmap(RUTA_ICONO)
+        except tk.TclError:
+            pass
+
+
 def mostrar_aviso_primera_ejecucion():
     global aviso_primera_ejecucion
 
@@ -1407,7 +1435,9 @@ def mostrar_aviso_primera_ejecucion():
         return
 
     ventana = tk.Toplevel(root)
+    aplicar_icono(ventana)
     aviso_primera_ejecucion = ventana
+
     ventana.title("First startup")
     ventana.configure(bg="#131313")
     ventana.resizable(False, False)
@@ -1821,15 +1851,64 @@ def sincronizar_interfaz(resultados, forzar=False):
                 )
             lbl_nombre.pack(fill="x")
 
+            fila_subinfo = tk.Frame(info_frame, bg="#131313")
+            fila_subinfo.pack(fill="x", pady=(3, 0))
+
             lbl_info = tk.Label(
-                info_frame,
+                fila_subinfo,
                 text="",
                 font=("Segoe UI", 9),
                 bg="#131313",
-                fg="#dddddd",
+                fg="#bbbbbb",
+                width=31,
                 anchor="w"
             )
-            lbl_info.pack(fill="x", pady=(3, 0))
+            lbl_info.pack(side="left", padx=(0, 8))
+
+
+
+
+            lbl_jug_actual = tk.Label(
+                fila_subinfo,
+                text="0",
+                font=("Segoe UI", 9, "bold"),
+                bg="#131313",
+                fg="#6b7280"
+            )
+            lbl_jug_actual.pack(side="left")
+
+            lbl_jug_max = tk.Label(
+                fila_subinfo,
+                text="/18",
+                font=("Segoe UI", 9),
+                bg="#131313",
+                fg="#8c939e"
+            )
+            lbl_jug_max.pack(side="left")
+
+            canvas_barra_jug = tk.Canvas(
+                fila_subinfo,
+                width=30,
+                height=5,
+                bg="#131313",
+                bd=0,
+                highlightthickness=0
+            )
+
+            canvas_barra_jug.pack(side="left", padx=(8, 0), pady=(2, 0))
+
+            lbl_full = tk.Label(
+                fila_subinfo,
+                text="FULL",
+                font=("Segoe UI", 7, "bold"),
+                bg="#360f0f",
+                fg="#f87171",
+                highlightbackground="#7f1d1d",
+                highlightthickness=1,
+                padx=5,
+                pady=0
+            )
+
 
             derecha = tk.Frame(fila_superior, bg="#131313")
             derecha.pack(side="right")
@@ -1877,12 +1956,12 @@ def sincronizar_interfaz(resultados, forzar=False):
 
             boton = tk.Button(
                 marco_boton,
-                text="CONNECT",
+                text="JOIN",
                 font=("Segoe UI", 9, "bold"),
                 width=24,
-                bg="#e65100",
+                bg="#0078d7",
                 fg="white",
-                activebackground="#ff6d00",
+                activebackground="#198ae6",
                 activeforeground="white",
                 bd=0,
                 highlightthickness=0,
@@ -1891,6 +1970,7 @@ def sincronizar_interfaz(resultados, forzar=False):
                 pady=7,
                 cursor="hand2"
             )
+
 
             boton.config(
                 command=lambda d=datos_servidor, b=boton:
@@ -1972,20 +2052,12 @@ def sincronizar_interfaz(resultados, forzar=False):
                 "marco_jugadores": marco_jugadores,
                 "lbl_nombre": lbl_nombre,
                 "lbl_info": lbl_info,
+                "lbl_jug_actual": lbl_jug_actual,
+                "lbl_jug_max": lbl_jug_max,
+                "canvas_barra_jug": canvas_barra_jug,
+                "lbl_full": lbl_full,
                 "lbl_ping": lbl_ping,
                 "estrella": estrella_servidor,
-                "fondos": (
-                    frame,
-                    fila_superior,
-                    btn_expandir,
-                    info_frame,
-                    lbl_nombre,
-                    lbl_info,
-                    derecha,
-                    estrella_servidor,
-                    lbl_ping,
-                    marco_boton
-                ),
                 "datos": datos_servidor,
                 "nombre_raw": None,
                 "ultimo_resultado": None,
@@ -2005,19 +2077,30 @@ def sincronizar_interfaz(resultados, forzar=False):
             )
             tarjeta["nombre_raw"] = resultado["nombre"]
 
-        texto_info = (
-            f"Map: {resultado['mapa']}  |  "
-            f"Mode: {resultado['modo']}  |  "
-            f"Players: {resultado['jugadores']}/{resultado['max_jug']}"
-        )
-        color_fondo = color_para_ocupacion(
-            resultado["jugadores"],
-            resultado["max_jug"]
-        )
+        mapa_modo = f"{resultado['mapa']} · {resultado['modo']}"
+        if len(mapa_modo) > 33:
+            mapa_modo = mapa_modo[:32] + "…"
+        texto_info = mapa_modo
+
+
+
+
+        jug_actual = resultado["jugadores"]
+        jug_max = resultado["max_jug"]
+        color_jug = color_para_ocupacion(jug_actual, jug_max)
+
+        try:
+            esta_lleno = int(jug_max) > 0 and int(jug_actual) >= int(jug_max)
+        except (TypeError, ValueError):
+            esta_lleno = False
+
         es_fav = key in favoritos
         estado_visual = (
             texto_info,
-            color_fondo,
+            jug_actual,
+            jug_max,
+            color_jug,
+            esta_lleno,
             resultado["ping_txt"],
             resultado["color_ping"],
             es_fav
@@ -2025,19 +2108,29 @@ def sincronizar_interfaz(resultados, forzar=False):
 
         if tarjeta["cache_visual"] != estado_visual:
             tarjeta["cache_visual"] = estado_visual
-            tarjeta["lbl_info"].config(text=texto_info, fg="#dddddd")
-            for widget in tarjeta["fondos"]:
-                widget.config(bg=color_fondo)
+            tarjeta["lbl_info"].config(text=texto_info)
+            tarjeta["lbl_jug_actual"].config(text=str(jug_actual), fg=color_jug)
+            tarjeta["lbl_jug_max"].config(text=f"/{jug_max}")
+            dibujar_barra_jugadores(
+                tarjeta["canvas_barra_jug"],
+                jug_actual,
+                jug_max,
+                color_jug
+            )
+            if esta_lleno:
+                tarjeta["lbl_full"].pack(side="left", padx=(8, 0))
+            else:
+                tarjeta["lbl_full"].pack_forget()
+
             tarjeta["estrella"].config(
-                activebackground=color_fondo,
                 fg="#ffd56a" if es_fav else "#777777",
                 activeforeground="#ffe3a0"
             )
-            tarjeta["btn_expandir"].config(activebackground=color_fondo)
             tarjeta["lbl_ping"].config(
                 text=resultado["ping_txt"],
                 fg=resultado["color_ping"]
             )
+
 
         if tarjeta_expandida_key == key:
             renderizar_detalle_tarjeta(tarjeta, resultado)
@@ -2147,8 +2240,23 @@ def tarea_refrescar_plutonium_rapido():
 
 
 
-def refrescar_manual():
-    lbl_estado.config(text="Searching servers...", fg="#ffb74d")
+INTERVALO_AUTO_REFRESH = 20
+temporizador_auto_refresh = None
+
+
+def ejecutar_actualizacion_completa(es_manual=False):
+    global temporizador_auto_refresh
+
+    if temporizador_auto_refresh is not None:
+        try:
+            root.after_cancel(temporizador_auto_refresh)
+        except tk.TclError:
+            pass
+        temporizador_auto_refresh = None
+
+    if es_manual:
+        lbl_estado.config(text="Searching servers...", fg="#ffb74d")
+
     threading.Thread(target=actualizar_estado_udp, daemon=True).start()
     threading.Thread(
         target=tarea_refrescar_plutonium_rapido,
@@ -2159,34 +2267,31 @@ def refrescar_manual():
         daemon=True
     ).start()
 
+    temporizador_auto_refresh = root.after(
+        INTERVALO_AUTO_REFRESH * 1000,
+        ciclo_auto_refresh
+    )
+
+
+
+def refrescar_manual():
+    ejecutar_actualizacion_completa(es_manual=True)
+
 
 def ciclo_auto_refresh():
-    threading.Thread(target=actualizar_estado_udp, daemon=True).start()
-
-    if (time.time() - ultimo_fetch_plutonium) >= 45.0:
-        threading.Thread(
-            target=tarea_refrescar_plutonium_rapido,
-            daemon=True
-        ).start()
+    ejecutar_actualizacion_completa(es_manual=False)
 
 
-    with lock_estado_api:
-        debe_buscar = (time.time() - ultimo_fetch_api) >= 45.0
 
-    if debe_buscar:
-        threading.Thread(
-            target=tarea_descubrir_en_segundo_plano,
-            daemon=True
-        ).start()
-
-    root.after(4000, ciclo_auto_refresh)
 
 
 
 
 def abrir_about():
     ventana = tk.Toplevel(root)
+    aplicar_icono(ventana)
     ventana.title("About")
+
     ventana.configure(bg="#131313")
     ventana.resizable(False, False)
     ventana.transient(root)
@@ -2285,7 +2390,7 @@ def abrir_about():
         card.pack(fill="x", padx=14, pady=(0, 8))
 
         datos_about = [
-            ("Version:", "1.4.0"),
+            ("Version:", "1.5.0"),
             ("Created by:", "LTDA-lab"),
             ("Contact:", "vedtyo@gmail.com"),
             ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
@@ -2368,17 +2473,12 @@ except Exception:
     pass
 
 root = tk.Tk()
+aplicar_icono(root)
 root.title("T6 Server Launcher")
 root.geometry("670x540")
 root.configure(bg="#090909")
 root.resizable(False, False)
 
-ruta_icono = os.path.join(CARPETA_BASE, "icono.ico")
-if os.path.exists(ruta_icono):
-    try:
-        root.iconbitmap(ruta_icono)
-    except tk.TclError:
-        pass
 
 
 ocultar_vacios_var = tk.BooleanVar(
@@ -2402,8 +2502,9 @@ tk.Label(
     text="T6 ",
     font=("Segoe UI", 14, "bold"),
     bg="#090909",
-    fg="#4caf50"
+    fg="#e65100"
 ).pack(side="left")
+
 
 tk.Label(
     titulo_frame,
@@ -2477,6 +2578,8 @@ chk_ocultar_vacios.pack(side="right", padx=(0, 7))
 
 barra_filtros = tk.Frame(root, bg="#090909")
 barra_filtros.pack(fill="x", padx=20, pady=(8, 0))
+
+
 
 grupo_busqueda_favoritos = tk.Frame(barra_filtros, bg="#090909")
 grupo_busqueda_favoritos.pack(side="right", anchor="e", pady=(5, 0))
@@ -2604,9 +2707,15 @@ threading.Thread(
     daemon=True
 ).start()
 
-ciclo_auto_refresh()
+temporizador_auto_refresh = root.after(
+    INTERVALO_AUTO_REFRESH * 1000,
+    ciclo_auto_refresh
+)
 
 root.mainloop()
+
+
+
 
 
 
