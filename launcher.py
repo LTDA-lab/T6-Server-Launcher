@@ -125,7 +125,10 @@ ultimo_fetch_plutonium = 0.0
 
 
 ocultar_vacios_var = None
+ordenar_por_ping_var = None
+max_ping_var = None
 estado_ping_cache = {}
+
 
 busqueda_var = None
 solo_favoritos = False
@@ -222,7 +225,9 @@ def guardar_favoritos():
 def cargar_config():
     config_por_defecto = {
         "solo_favoritos": False,
-        "ocultar_vacios": True
+        "ocultar_vacios": True,
+        "ordenar_por_ping": False,
+        "max_ping": "All"
     }
     try:
         if os.path.exists(RUTA_CONFIG):
@@ -235,6 +240,12 @@ def cargar_config():
                 config_por_defecto["ocultar_vacios"] = bool(
                     datos.get("ocultar_vacios", True)
                 )
+                config_por_defecto["ordenar_por_ping"] = bool(
+                    datos.get("ordenar_por_ping", False)
+                )
+                mp = str(datos.get("max_ping", "All"))
+                if mp in ("All", "< 80 ms", "< 120 ms", "< 180 ms"):
+                    config_por_defecto["max_ping"] = mp
     except Exception:
         pass
     return config_por_defecto
@@ -248,6 +259,16 @@ def guardar_config():
             bool(ocultar_vacios_var.get())
             if ocultar_vacios_var is not None
             else True
+        ),
+        "ordenar_por_ping": (
+            bool(ordenar_por_ping_var.get())
+            if ordenar_por_ping_var is not None
+            else False
+        ),
+        "max_ping": (
+            str(max_ping_var.get())
+            if max_ping_var is not None
+            else "All"
         )
     }
     try:
@@ -260,6 +281,7 @@ def guardar_config():
                 os.remove(temporal)
         except Exception:
             pass
+
 
 
 favoritos = cargar_favoritos()
@@ -1378,10 +1400,29 @@ def alternar_filtro_favoritos():
     root.after_idle(volver_arriba_de_las_listas)
 
 
+def extraer_ping_numerico(ping_txt):
+    texto = str(ping_txt or "").strip()
+    if texto.endswith(" ms"):
+        try:
+            return int(texto[:-3].strip())
+        except ValueError:
+            pass
+    return 99999
+
+
 def aplicar_filtros(resultados):
     texto = ""
     if busqueda_var is not None:
         texto = texto_busqueda_normalizado(busqueda_var.get())
+
+    limite_ping = None
+    if max_ping_var is not None:
+        seleccion = str(max_ping_var.get() or "All")
+        if seleccion.startswith("< "):
+            try:
+                limite_ping = int(seleccion.replace("< ", "").replace(" ms", ""))
+            except ValueError:
+                limite_ping = None
 
     filtrados = []
 
@@ -1396,6 +1437,11 @@ def aplicar_filtros(resultados):
         if solo_favoritos and resultado["key"] not in favoritos:
             continue
 
+        if limite_ping is not None:
+            ping_ms = extraer_ping_numerico(resultado.get("ping_txt"))
+            if ping_ms > limite_ping:
+                continue
+
         if texto:
             campos = (
                 limpiar_colores(resultado.get("nombre", "")),
@@ -1409,6 +1455,7 @@ def aplicar_filtros(resultados):
         filtrados.append(resultado)
 
     return filtrados
+
 
 
 def cerrar_aviso_primera_ejecucion():
@@ -1777,16 +1824,29 @@ def sincronizar_interfaz(resultados, forzar=False):
 
     grupos_ordenados = {}
     resultados_visibles = []
+    usar_orden_ping = bool(
+        ordenar_por_ping_var is not None and ordenar_por_ping_var.get()
+    )
     for modo in ("t6mp", "t6zm"):
         grupo = [r for r in resultados_filtrados if r["modo_juego"] == modo]
-        grupo.sort(
-            key=lambda item: (item["jugadores"], item["nombre"]),
-            reverse=True
-        )
+        if usar_orden_ping:
+            grupo.sort(
+                key=lambda item: (
+                    extraer_ping_numerico(item.get("ping_txt")),
+                    -int(item.get("jugadores", 0) or 0),
+                    item.get("nombre", "")
+                )
+            )
+        else:
+            grupo.sort(
+                key=lambda item: (item["jugadores"], item["nombre"]),
+                reverse=True
+            )
         limite = limite_visible_tabs.get(modo, 45)
         recorte = grupo[:limite]
         grupos_ordenados[modo] = recorte
         resultados_visibles.extend(recorte)
+
 
     claves = {resultado["key"] for resultado in resultados_visibles}
 
@@ -2392,7 +2452,7 @@ def abrir_about():
             card.pack(fill="x", padx=14, pady=(0, 8))
 
             datos_about = [
-                ("Version:", "1.6.0"),
+                ("Version:", "1.7.0"),
                 ("Created by:", "LTDA-lab"),
                 ("Contact:", "vedtyo@gmail.com"),
                 ("Updates:", "https://github.com" + "/LTDA-lab/T6-Server-Launcher/releases")
@@ -2497,7 +2557,16 @@ ocultar_vacios_var = tk.BooleanVar(
     master=root,
     value=config_inicial["ocultar_vacios"]
 )
+ordenar_por_ping_var = tk.BooleanVar(
+    master=root,
+    value=config_inicial["ordenar_por_ping"]
+)
+max_ping_var = tk.StringVar(
+    master=root,
+    value=config_inicial["max_ping"]
+)
 busqueda_var = tk.StringVar(master=root)
+
 
 style = ttk.Style()
 style.theme_use("default")
@@ -2591,9 +2660,69 @@ chk_ocultar_vacios.pack(side="right", padx=(0, 7))
 barra_filtros = tk.Frame(root, bg="#090909")
 barra_filtros.pack(fill="x", padx=20, pady=(8, 0))
 
+grupo_ping = tk.Frame(barra_filtros, bg="#090909")
+grupo_ping.pack(side="left", anchor="w", pady=(5, 0))
 
+chk_ordenar_ping = tk.Checkbutton(
+    grupo_ping,
+    text="Sort by ping",
+    variable=ordenar_por_ping_var,
+    command=cambiar_filtro_vacios,
+    font=("Segoe UI", 8),
+    bg="#090909",
+    fg="#aaaaaa",
+    activebackground="#090909",
+    activeforeground="#ffffff",
+    selectcolor="#181818",
+    bd=0,
+    highlightthickness=0,
+    padx=2,
+    pady=2,
+    cursor="hand2"
+)
+chk_ordenar_ping.pack(side="left", padx=(0, 8))
+
+tk.Label(
+    grupo_ping,
+    text="Ping:",
+    font=("Segoe UI", 8, "bold"),
+    bg="#090909",
+    fg="#bbbbbb"
+).pack(side="left", padx=(0, 4))
+
+menu_max_ping = tk.OptionMenu(
+    grupo_ping,
+    max_ping_var,
+    "All",
+    "< 80 ms",
+    "< 120 ms",
+    "< 180 ms",
+    command=lambda _v: cambiar_filtro_vacios()
+)
+menu_max_ping.config(
+    font=("Segoe UI", 8, "bold"),
+    bg="#181818",
+    fg="#dddddd",
+    activebackground="#252525",
+    activeforeground="#ffffff",
+    highlightthickness=0,
+    bd=0,
+    padx=6,
+    pady=2,
+    cursor="hand2"
+)
+menu_max_ping["menu"].config(
+    font=("Segoe UI", 8),
+    bg="#181818",
+    fg="#dddddd",
+    activebackground="#0078d7",
+    activeforeground="#ffffff",
+    bd=0
+)
+menu_max_ping.pack(side="left")
 
 grupo_busqueda_favoritos = tk.Frame(barra_filtros, bg="#090909")
+
 grupo_busqueda_favoritos.pack(side="right", anchor="e", pady=(5, 0))
 
 tk.Label(
