@@ -139,52 +139,58 @@ tab_mp = None
 tab_zm = None
 
 
-def configurar_estilo_pestanas(style, nombre, color_fondo):
-    style.configure(
-        f"{nombre}.TNotebook",
-        background=color_fondo,
-        borderwidth=0,
-        tabmargins=[0, 0, 0, 0]
-    )
-    style.configure(
-        f"{nombre}.TNotebook.Tab",
-        background="#1d1d1d",
-        foreground="#bbbbbb",
-        padding=[12, 5],
-        font=("Segoe UI", 8, "bold")
-    )
-    style.map(
-        f"{nombre}.TNotebook.Tab",
-        background=[
-            ("selected", "#0078d7"),
-            ("active", "#252525")
-        ],
-        foreground=[
-            ("selected", "#ffffff"),
-            ("active", "#ffffff")
-        ]
-    )
+def crear_pestanas_limpias(padre, color_fondo, paginas, padx_barra=0, pady_barra=(0, 0)):
+    contenedor = tk.Frame(padre, bg=color_fondo, bd=0, highlightthickness=0)
+    barra = tk.Frame(contenedor, bg=color_fondo, bd=0, highlightthickness=0)
+    barra.pack(fill="x", padx=padx_barra, pady=pady_barra)
 
-    style.layout(
-        f"{nombre}.TNotebook.Tab",
-        [
-            ("Notebook.tab", {
-                "sticky": "nswe",
-                "children": [
-                    ("Notebook.padding", {
-                        "side": "top",
-                        "sticky": "nswe",
-                        "children": [
-                            ("Notebook.label", {
-                                "side": "top",
-                                "sticky": ""
-                            })
-                        ]
-                    })
-                ]
-            })
-        ]
-    )
+    cuerpo = tk.Frame(contenedor, bg=color_fondo, bd=0, highlightthickness=0)
+    cuerpo.pack(fill="both", expand=True)
+
+    botones = []
+    frames = []
+
+    def seleccionar(indice):
+        for i, (btn, frm) in enumerate(zip(botones, frames)):
+            if i == indice:
+                btn.config(bg="#0078d7", fg="#ffffff", activebackground="#0078d7")
+                frm.pack(fill="both", expand=True)
+            else:
+                btn.config(bg="#1d1d1d", fg="#bbbbbb", activebackground="#252525")
+                frm.pack_forget()
+
+    for idx, (titulo, crear_contenido) in enumerate(paginas):
+        frm = tk.Frame(cuerpo, bg=color_fondo, bd=0, highlightthickness=0)
+        crear_contenido(frm)
+        frames.append(frm)
+
+        btn = tk.Button(
+            barra,
+            text=titulo,
+            font=("Segoe UI", 8, "bold"),
+            bg="#1d1d1d",
+            fg="#bbbbbb",
+            activebackground="#252525",
+            activeforeground="#ffffff",
+            bd=0,
+            highlightthickness=0,
+            takefocus=False,
+            padx=14,
+            pady=5,
+            cursor="hand2",
+            command=lambda i=idx: seleccionar(i)
+        )
+        btn.pack(side="left", padx=(0, 2))
+        botones.append(btn)
+
+    if botones:
+        seleccionar(0)
+
+    return contenedor
+
+
+
+
 
 
 def cargar_favoritos():
@@ -1449,11 +1455,6 @@ def mostrar_aviso_primera_ejecucion():
     y = root.winfo_rooty() + (root.winfo_height() - alto) // 2
     ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
 
-    estilo = ttk.Style(ventana)
-    configurar_estilo_pestanas(estilo, "FirstRun", "#131313")
-    pestanas = ttk.Notebook(ventana, style="FirstRun.TNotebook")
-    pestanas.pack(fill="both", expand=True, padx=12, pady=(12, 6))
-
     mensajes = {
         "ES": (
             "¡Primera ejecución!\n\n"
@@ -1471,19 +1472,27 @@ def mostrar_aviso_primera_ejecucion():
         )
     }
 
-    for idioma in ("ES", "EN", "BR"):
-        pagina = tk.Frame(pestanas, bg="#131313")
-        pestanas.add(pagina, text=idioma)
-        tk.Label(
-            pagina,
-            text=mensajes[idioma],
-            font=("Segoe UI", 9),
-            bg="#131313",
-            fg="#dddddd",
-            justify="center",
-            anchor="center",
-            wraplength=340
-        ).pack(fill="both", expand=True, padx=12, pady=12)
+    def construir_pagina_inicio(idioma):
+        def _builder(pagina):
+            tk.Label(
+                pagina,
+                text=mensajes[idioma],
+                font=("Segoe UI", 9),
+                bg="#131313",
+                fg="#dddddd",
+                justify="center",
+                anchor="center",
+                wraplength=340
+            ).pack(fill="both", expand=True, padx=12, pady=12)
+        return _builder
+
+    pestanas = crear_pestanas_limpias(
+        ventana,
+        "#131313",
+        [(idioma, construir_pagina_inicio(idioma)) for idioma in ("ES", "EN", "BR")]
+    )
+    pestanas.pack(fill="both", expand=True, padx=12, pady=(12, 6))
+
 
     tk.Button(
         ventana,
@@ -2303,11 +2312,6 @@ def abrir_about():
     y = root.winfo_rooty() + (root.winfo_height() - alto) // 2
     ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
 
-    estilo = ttk.Style(ventana)
-    configurar_estilo_pestanas(estilo, "About", "#131313")
-    notebook_about = ttk.Notebook(ventana, style="About.TNotebook")
-    notebook_about.pack(fill="both", expand=True, padx=12, pady=(12, 8))
-
     descripciones = {
         "ES": (
             "Explorador de servidores de Plutonium T6 (Multiplayer y Zombies).\n\n"
@@ -2356,94 +2360,101 @@ def abrir_about():
         except tk.TclError:
             pass
 
-    for idioma in ("ES", "EN", "BR"):
-        pagina = tk.Frame(notebook_about, bg="#131313")
-        notebook_about.add(pagina, text=idioma)
-
-        tk.Label(
-            pagina,
-            text="T6 Server Launcher",
-            font=("Segoe UI", 10, "bold"),
-            bg="#131313",
-            fg="#ffffff"
-        ).pack(anchor="w", padx=14, pady=(12, 8))
-
-        tk.Label(
-            pagina,
-            text=descripciones[idioma],
-            font=("Segoe UI", 9),
-            bg="#131313",
-            fg="#cccccc",
-            justify="left",
-            anchor="nw",
-            wraplength=425
-        ).pack(fill="x", padx=14, pady=(2, 10))
-
-        card = tk.Frame(
-            pagina,
-            bg="#181818",
-            bd=1,
-            relief="solid",
-            padx=12,
-            pady=8
-        )
-        card.pack(fill="x", padx=14, pady=(0, 8))
-
-        datos_about = [
-            ("Version:", "1.5.0"),
-            ("Created by:", "LTDA-lab"),
-            ("Contact:", "vedtyo@gmail.com"),
-            ("Updates:", "https://github.com/LTDA-lab/T6-Server-Launcher/releases")
-        ]
-
-        for etiqueta, valor in datos_about:
-            fila = tk.Frame(card, bg="#181818")
-            fila.pack(fill="x", pady=1)
+    def construir_pagina_about(idioma):
+        def _builder(pagina):
+            tk.Label(
+                pagina,
+                text="T6 Server Launcher",
+                font=("Segoe UI", 10, "bold"),
+                bg="#131313",
+                fg="#ffffff"
+            ).pack(anchor="w", padx=14, pady=(12, 8))
 
             tk.Label(
-                fila,
-                text=etiqueta,
-                font=("Segoe UI", 8, "bold"),
-                bg="#181818",
-                fg="#aaaaaa",
-                width=11,
-                anchor="w"
-            ).pack(side="left")
+                pagina,
+                text=descripciones[idioma],
+                font=("Segoe UI", 9),
+                bg="#131313",
+                fg="#cccccc",
+                justify="left",
+                anchor="nw",
+                wraplength=425
+            ).pack(fill="x", padx=14, pady=(2, 10))
 
-            color = "#4caf50" if etiqueta == "Created by:" else "#64b5f6"
-            lbl = tk.Label(
-                fila,
-                text=valor,
-                font=(
-                    "Segoe UI",
-                    8,
-                    "underline"
-                    if etiqueta in ("Contact:", "Updates:")
-                    else "bold"
-                ),
+            card = tk.Frame(
+                pagina,
                 bg="#181818",
-                fg=color,
-                cursor=(
-                    "hand2"
-                    if etiqueta in ("Contact:", "Updates:")
-                    else "arrow"
-                ),
-                anchor="w"
+                bd=1,
+                relief="solid",
+                padx=12,
+                pady=8
             )
-            lbl.pack(side="left")
+            card.pack(fill="x", padx=14, pady=(0, 8))
 
-            if etiqueta == "Contact:":
-                lbl.bind(
-                    "<Button-1>",
-                    lambda _e, l=lbl: copiar_correo(l)
+            datos_about = [
+                ("Version:", "1.6.0"),
+                ("Created by:", "LTDA-lab"),
+                ("Contact:", "vedtyo@gmail.com"),
+                ("Updates:", "https://github.com" + "/LTDA-lab/T6-Server-Launcher/releases")
+            ]
+
+            for etiqueta, valor in datos_about:
+                fila = tk.Frame(card, bg="#181818")
+                fila.pack(fill="x", pady=1)
+
+                tk.Label(
+                    fila,
+                    text=etiqueta,
+                    font=("Segoe UI", 8, "bold"),
+                    bg="#181818",
+                    fg="#aaaaaa",
+                    width=11,
+                    anchor="w"
+                ).pack(side="left")
+
+                color = "#4caf50" if etiqueta == "Created by:" else "#64b5f6"
+                lbl = tk.Label(
+                    fila,
+                    text=valor,
+                    font=(
+                        "Segoe UI",
+                        8,
+                        "underline"
+                        if etiqueta in ("Contact:", "Updates:")
+                        else "bold"
+                    ),
+                    bg="#181818",
+                    fg=color,
+                    cursor=(
+                        "hand2"
+                        if etiqueta in ("Contact:", "Updates:")
+                        else "arrow"
+                    ),
+                    anchor="w"
                 )
-            elif etiqueta == "Updates:":
-                lbl.bind(
-                    "<Button-1>",
-                    lambda _e: webbrowser.open(
-                        "https://github.com/LTDA-lab/T6-Server-Launcher/releases"
+                lbl.pack(side="left")
+
+                if etiqueta == "Contact:":
+                    lbl.bind(
+                        "<Button-1>",
+                        lambda _e, l=lbl: copiar_correo(l)
                     )
-                )
+                elif etiqueta == "Updates:":
+                    lbl.bind(
+                        "<Button-1>",
+                        lambda _e: webbrowser.open(
+                            "https://github.com" + "/LTDA-lab/T6-Server-Launcher/releases"
+                        )
+                    )
+
+        return _builder
+
+    notebook_about = crear_pestanas_limpias(
+        ventana,
+        "#131313",
+        [(idioma, construir_pagina_about(idioma)) for idioma in ("ES", "EN", "BR")]
+    )
+    notebook_about.pack(fill="both", expand=True, padx=12, pady=(12, 8))
 
     tk.Button(
         ventana,
@@ -2462,6 +2473,7 @@ def abrir_about():
     ).pack(anchor="e", padx=12, pady=(4, 12))
 
     ventana.bind("<Escape>", lambda _event: ventana.destroy())
+
 
 
 # --- INTERFAZ GRÁFICA ---
@@ -2489,7 +2501,7 @@ busqueda_var = tk.StringVar(master=root)
 
 style = ttk.Style()
 style.theme_use("default")
-configurar_estilo_pestanas(style, "Main", "#090909")
+
 
 header = tk.Frame(root, bg="#090909")
 header.pack(fill="x", padx=20, pady=(15, 8))
@@ -2672,18 +2684,28 @@ texto_insignia_favoritos = tk.Label(
 )
 texto_insignia_favoritos.pack(fill="both", expand=True)
 
-notebook = ttk.Notebook(root, style="Main.TNotebook")
+def crear_tab_mp(padre):
+    global tab_mp, tab_mp_contenido, canvas_mp
+    tab_mp, tab_mp_contenido, canvas_mp = crear_contenedor_con_scroll(padre)
+    canvases["t6mp"] = canvas_mp
+    tab_mp.pack(fill="both", expand=True)
+
+def crear_tab_zm(padre):
+    global tab_zm, tab_zm_contenido, canvas_zm
+    tab_zm, tab_zm_contenido, canvas_zm = crear_contenedor_con_scroll(padre)
+    canvases["t6zm"] = canvas_zm
+    tab_zm.pack(fill="both", expand=True)
+
+notebook = crear_pestanas_limpias(
+    root,
+    "#090909",
+    [
+        ("Multiplayer", crear_tab_mp),
+        ("Zombies", crear_tab_zm)
+    ]
+)
 notebook.pack(fill="both", expand=True, padx=20, pady=(0, 15))
-notebook.bind("<MouseWheel>", lambda _event: "break")
 
-
-tab_mp, tab_mp_contenido, canvas_mp = crear_contenedor_con_scroll(notebook)
-tab_zm, tab_zm_contenido, canvas_zm = crear_contenedor_con_scroll(notebook)
-canvases["t6mp"] = canvas_mp
-canvases["t6zm"] = canvas_zm
-
-notebook.add(tab_mp, text="  Multiplayer  ")
-notebook.add(tab_zm, text="  Zombies  ")
 
 actualizar_insignia_favoritos()
 
