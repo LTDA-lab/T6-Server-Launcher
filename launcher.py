@@ -2375,7 +2375,7 @@ def abrir_about():
     descripciones = {
         "ES": (
             "Explorador de servidores de Plutonium T6 (Multiplayer y Zombies).\n\n"
-            "• Conexión directa: Presione CONNECT para iniciar el juego y conectarse "
+            "• Conexión directa: Presione JOIN para iniciar el juego y conectarse "
             "automáticamente al servidor (si ya se encuentra en una partida, se desconectará "
             "y cambiará de servidor de forma automática).\n"
             "• Información en tiempo real: Visualice el mapa actual, el modo de juego, "
@@ -2384,7 +2384,7 @@ def abrir_about():
         ),
         "EN": (
             "Server browser for Plutonium T6 (Multiplayer & Zombies).\n\n"
-            "• Direct connection: Press CONNECT to launch the game and join the server "
+            "• Direct connection: Press JOIN to launch the game and join the server "
             "automatically (if you are already in a match, it will disconnect and switch "
             "servers for you).\n"
             "• Real-time information: View the current map, game mode, active players, "
@@ -2393,7 +2393,7 @@ def abrir_about():
         ),
         "BR": (
             "Navegador de servidores do Plutonium T6 (Multiplayer e Zombies).\n\n"
-            "• Conexão direta: Pressione CONNECT para iniciar o jogo e conectar-se "
+            "• Conexão direta: Pressione JOIN para iniciar o jogo e conectar-se "
             "automaticamente ao servidor (caso já esteja em uma partida, ele será "
             "desconectado e transferido para o novo servidor automaticamente).\n"
             "• Informações em tempo real: Visualize o mapa atual, o modo de jogo, "
@@ -2452,7 +2452,7 @@ def abrir_about():
             card.pack(fill="x", padx=14, pady=(0, 8))
 
             datos_about = [
-                ("Version:", "1.7.0"),
+                ("Version:", "1.8.0"),
                 ("Created by:", "LTDA-lab"),
                 ("Contact:", "vedtyo@gmail.com"),
                 ("Updates:", "https://github.com" + "/LTDA-lab/T6-Server-Launcher/releases")
