@@ -1091,12 +1091,19 @@ def descargar_desde_gameservers_paralelo():
         anteriores = {s["key"]: s for s in servidores_descubiertos}
         for srv in lista_limpia:
             prev = anteriores.get(srv["key"])
-            if prev and srv["key"] in estado_ping_cache:
+            if prev and prev.get("udp_ok"):
+                srv["udp_ok"] = True
                 srv["jug_api"] = prev.get("jug_api", srv["jug_api"])
                 srv["mapa_api"] = prev.get("mapa_api", srv["mapa_api"])
                 srv["modo_api"] = prev.get("modo_api", srv["modo_api"])
+                srv["max_api"] = prev.get("max_api", srv["max_api"])
+            elif srv["key"] in datos_plutonium_cache:
+                jugs_pluto = datos_plutonium_cache[srv["key"]].get("jugadores")
+                if isinstance(jugs_pluto, list):
+                    srv["jug_api"] = len(jugs_pluto)
         servidores_descubiertos = lista_limpia
         guardar_cache_disco(lista_limpia)
+
 
     resultados_api = convertir_cache_a_resultados(lista_limpia)
     root.after(0, lambda datos=resultados_api: sincronizar_interfaz(datos))
@@ -1272,20 +1279,21 @@ def actualizar_estado_udp():
                 if lista_udp:
                     jugadores_actuales = lista_udp
 
+                if jugadores is not None:
+                    jugadores_final = jugadores
+                    servidor["udp_ok"] = True
+                elif key in datos_plutonium_cache:
+                    jugadores_final = len(jugadores_actuales)
+                else:
+                    jugadores_final = servidor.get("jug_api", 0)
 
-                jugadores_final = (
-                    len(jugadores_actuales)
-                    if jugadores is None and jugadores_actuales
-                    else (
-                        servidor.get("jug_api", 0)
-                        if jugadores is None else jugadores
-                    )
-                )
                 servidor["jug_api"] = jugadores_final
                 if mapa_udp:
                     servidor["mapa_api"] = mapa_udp
                 if modo_udp:
                     servidor["modo_api"] = modo_udp
+                if max_udp:
+                    servidor["max_api"] = max_udp
 
                 with lock_ping_cache:
                     estado_ping_cache[key] = (ping_txt, color_ping)
@@ -1299,7 +1307,6 @@ def actualizar_estado_udp():
                     "mapa": mapa_udp or servidor.get("mapa_api", "Unknown"),
                     "modo": modo_udp or servidor.get("modo_api", "Unknown"),
                     "jugadores": jugadores_final,
-
                     "max_jug": max_udp or servidor.get("max_api", "18"),
                     "ping_txt": ping_txt,
                     "color_ping": color_ping,
@@ -1307,6 +1314,7 @@ def actualizar_estado_udp():
                     "webfront": wf_actual,
                     "lista_jugadores": jugadores_actuales
                 }
+
 
             ping_guardado = obtener_ping_guardado(key)
             if ping_guardado:
@@ -2290,10 +2298,19 @@ def tarea_refrescar_plutonium_rapido():
         return
 
     def aplicar_jugadores_frescos():
+        with lock_servidores:
+            mapa_srvs = {s["key"]: s for s in servidores_descubiertos}
+
         for res in ultimos_resultados:
             info_p = datos_plutonium_cache.get(res["key"])
             if info_p is not None:
-                res["lista_jugadores"] = info_p.get("jugadores", [])
+                jugs_p = info_p.get("jugadores", [])
+                res["lista_jugadores"] = jugs_p
+                srv_cache = mapa_srvs.get(res["key"])
+                if not (srv_cache and srv_cache.get("udp_ok")):
+                    res["jugadores"] = len(jugs_p)
+                    if srv_cache:
+                        srv_cache["jug_api"] = len(jugs_p)
                 nombre_p = info_p.get("nombre", "")
                 if nombre_p and (
                     tiene_colores_cod(nombre_p)
@@ -2303,6 +2320,7 @@ def tarea_refrescar_plutonium_rapido():
 
         if ultimos_resultados:
             sincronizar_interfaz(ultimos_resultados, forzar=True)
+
 
     root.after(0, aplicar_jugadores_frescos)
 
@@ -2452,7 +2470,7 @@ def abrir_about():
             card.pack(fill="x", padx=14, pady=(0, 8))
 
             datos_about = [
-                ("Version:", "1.8.0"),
+                ("Version:", "1.9.0"),
                 ("Created by:", "LTDA-lab"),
                 ("Contact:", "vedtyo@gmail.com"),
                 ("Updates:", "https://github.com" + "/LTDA-lab/T6-Server-Launcher/releases")
